@@ -9,7 +9,7 @@ const swatches = [
 
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center px-6 py-24 sm:px-12">
+    <div className="flex flex-1 flex-col items-center px-6 pt-36 pb-24 sm:px-12">
       <div className="flex w-full max-w-4xl flex-col gap-20">
         {/* Identity */}
         <section className="flex flex-col gap-6">
@@ -104,6 +104,6 @@ export default function Home() {
           </p>
         </footer>
       </div>
-    </main>
+    </div>
   );
 }
