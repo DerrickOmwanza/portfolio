@@ -1,69 +1,109 @@
-import Image from "next/image";
+const swatches = [
+  { name: "background", value: "#07090B" },
+  { name: "surface", value: "white / 4%" },
+  { name: "line", value: "white / 9%" },
+  { name: "accent", value: "#10B981" },
+  { name: "accent-strong", value: "#34D399" },
+  { name: "secondary", value: "#A1A1AA" },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main className="flex flex-1 flex-col items-center px-6 py-24 sm:px-12">
+      <div className="flex w-full max-w-4xl flex-col gap-20">
+        {/* Identity */}
+        <section className="flex flex-col gap-6">
+          <p className="section-label">{"// M1 — design system checkpoint"}</p>
+          <h1 className="font-display text-5xl font-bold leading-tight tracking-tight sm:text-7xl">
+            Derrick <span className="text-gradient">Omwanza</span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="font-mono text-sm text-secondary sm:text-base">
+            full-stack developer · security-first · privacy-by-design
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+          <p className="max-w-xl text-lg leading-relaxed text-secondary">
+            Space Grotesk carries the headlines, Inter carries the reading,
+            JetBrains Mono carries the security motif. Emerald on near-black
+            with frosted glass — this is the visual language the whole site
+            will speak.
+          </p>
+        </section>
+
+        {/* Glass cards */}
+        <section className="flex flex-col gap-6">
+          <p className="section-label">{"// glass surfaces"}</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="glass glass-hover rounded-2xl p-6">
+              <p className="font-mono text-xs text-muted">surface / 4%</p>
+              <h3 className="font-display mt-3 text-lg font-semibold">Glass card</h3>
+              <p className="mt-2 text-sm leading-relaxed text-secondary">
+                Frosted, blurred, hairline border. Hover to feel the glow.
+              </p>
+            </div>
+            <div className="glass glass-hover rounded-2xl p-6">
+              <p className="font-mono text-xs text-muted">status: live</p>
+              <h3 className="font-display mt-3 text-lg font-semibold">
+                <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-accent align-middle" />
+                Production system
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-secondary">
+                Status dots and mono labels — the security motif in action.
+              </p>
+            </div>
+            <div className="glass glass-hover rounded-2xl p-6">
+              <p className="font-mono text-xs text-muted">bento preview</p>
+              <h3 className="font-display mt-3 text-lg font-semibold">Skills grid</h3>
+              <p className="mt-2 text-sm leading-relaxed text-secondary">
+                These cards become your Development / Security / Tools bento.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Buttons */}
+        <section className="flex flex-col gap-6">
+          <p className="section-label">{"// actions"}</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <a href="#" className="btn-primary font-display text-sm">
+              Primary — emerald glow
+            </a>
+            <a href="#" className="btn-ghost text-sm">
+              Ghost — glass
+            </a>
+            <a
+              href="#"
+              className="font-mono text-sm text-accent underline-offset-4 hover:underline"
+            >
+              mono-link →
+            </a>
+          </div>
+        </section>
+
+        {/* Palette */}
+        <section className="flex flex-col gap-6">
+          <p className="section-label">{"// palette"}</p>
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+            {swatches.map((s) => (
+              <div key={s.name} className="glass rounded-xl p-3">
+                <div
+                  className="h-10 w-full rounded-lg border border-line"
+                  style={{ background: s.value }}
+                />
+                <p className="font-mono mt-2 truncate text-[10px] text-muted">
+                  {s.name}
+                </p>
+                <p className="font-mono text-[10px] text-secondary">{s.value}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <footer className="border-t border-line pt-6">
+          <p className="font-mono text-xs text-muted">
+            M1 checkpoint — review type, glass, buttons, background motion.
+            Next: M2 turns this into the real nav + footer shell.
+          </p>
+        </footer>
+      </div>
+    </main>
   );
 }
