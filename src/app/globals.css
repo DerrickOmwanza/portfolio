@@ -202,8 +202,47 @@ body {
   }
 }
 
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes rotate-border {
+  to {
+    --angle: 360deg;
+  }
+}
+
+.avatar-ring {
+  position: relative;
+}
+.avatar-ring::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--angle),
+    transparent 0deg,
+    var(--accent) 70deg,
+    var(--accent-strong) 110deg,
+    transparent 190deg
+  );
+  z-index: -1;
+  animation: rotate-border 7s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .orb {
     animation: none;
+  }
+  .avatar-ring::before {
+    animation: none;
+    background: linear-gradient(
+      135deg,
+      var(--accent),
+      transparent 60%
+    );
   }
 }
