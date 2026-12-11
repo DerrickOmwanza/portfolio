@@ -39,6 +39,7 @@ type SceneProps = {
   floorRef: React.RefObject<HTMLDivElement | null>;
   hudDistRef: React.RefObject<HTMLSpanElement | null>;
   debugRef: React.RefObject<DebugInfo>;
+  modelUrl: string | null;
   phase: "boot" | "walking" | "arrived";
   isMobile: boolean;
   reducedMotion: boolean;
@@ -51,6 +52,18 @@ type SceneProps = {
 export const renderCounts = { scene: 0, stage: 0 };
 
 const CHUNK_T0 = performance.now();
+
+export function shouldUseSmallModel(): boolean {
+  if (typeof window === "undefined") return false;
+  const conn = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (conn?.saveData) return true;
+  if (conn?.effectiveType && avatar.slowTypes.includes(conn.effectiveType)) {
+    return true;
+  }
+  return window.innerWidth < avatar.smallFileMaxWidth;
+}
 
 const RAYCASTER = new THREE.Raycaster();
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -100,6 +113,7 @@ function Rig() {
 }
 
 function Avatar({
+  modelUrl,
   anchorRef,
   pointerRef,
   floorRef,
@@ -111,20 +125,9 @@ function Avatar({
   touchDevice,
   onReady,
   onArrived,
-}: Pick<
-  SceneProps,
-  | "anchorRef"
-  | "pointerRef"
-  | "floorRef"
-  | "hudDistRef"
-  | "debugRef"
-  | "phase"
-  | "isMobile"
-  | "reducedMotion"
-  | "touchDevice"
-  | "onReady"
-  | "onArrived"
->) {
+}: Omit<SceneProps, "modelUrl" | "active"> & {
+  modelUrl: string;
+}) {
   const group = useRef<THREE.Group>(null);
   const walkRef = useRef<THREE.AnimationAction | null>(null);
   const idleRef = useRef<THREE.AnimationAction | null>(null);
@@ -145,7 +148,7 @@ function Avatar({
     walkWeight: 0,
   });
   const processedAnchor = useRef<ScreenAnchor>(null);
-  const { scene, animations } = useGLTF(avatar.modelPath, false, true);
+  const { scene, animations } = useGLTF(modelUrl, false, true);
   const { actions, mixer } = useAnimations(animations, group);
   const { camera, gl, invalidate } = useThree();
 
@@ -542,6 +545,7 @@ export function AvatarScene({
   floorRef,
   hudDistRef,
   debugRef,
+  modelUrl,
   phase,
   isMobile,
   reducedMotion,
@@ -636,22 +640,27 @@ export function AvatarScene({
         />
       </Environment>
       <Suspense fallback={null}>
-        <Avatar
-          anchorRef={anchorRef}
-          pointerRef={pointerRef}
-          floorRef={floorRef}
-          hudDistRef={hudDistRef}
-          debugRef={debugRef}
-          phase={phase}
-          isMobile={isMobile}
-          reducedMotion={reducedMotion}
-          touchDevice={touchDevice}
-          onReady={onReady}
-          onArrived={onArrived}
-        />
+        {modelUrl && (
+          <Avatar
+            modelUrl={modelUrl}
+            anchorRef={anchorRef}
+            pointerRef={pointerRef}
+            floorRef={floorRef}
+            hudDistRef={hudDistRef}
+            debugRef={debugRef}
+            phase={phase}
+            isMobile={isMobile}
+            reducedMotion={reducedMotion}
+            touchDevice={touchDevice}
+            onReady={onReady}
+            onArrived={onArrived}
+          />
+        )}
       </Suspense>
     </Canvas>
   );
 }
 
-useGLTF.preload(avatar.modelPath);
+if (typeof window !== "undefined" && !shouldUseSmallModel()) {
+  useGLTF.preload(avatar.modelPath);
+}

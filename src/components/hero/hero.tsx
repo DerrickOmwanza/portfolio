@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hero, avatar } from "@/config";
 import type { ScreenAnchor } from "./stage/avatar-scene";
 
@@ -14,8 +14,9 @@ export function Hero() {
   const textColRef = useRef<HTMLDivElement>(null);
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<ScreenAnchor>(null);
-  const isMobile =
-    typeof window !== "undefined" && window.innerWidth < 1024;
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 1024,
+  );
 
   useEffect(() => {
     const measure = () => {
@@ -56,7 +57,11 @@ export function Hero() {
 
     measure();
     const t = setTimeout(measure, 400);
-    window.addEventListener("resize", measure);
+    const onResize = () => {
+      setIsMobile(window.innerWidth < 1024);
+      measure();
+    };
+    window.addEventListener("resize", onResize);
     window.addEventListener("load", measure);
     document.fonts.ready.then(() => measure());
     const ro = new ResizeObserver(() => measure());
@@ -64,7 +69,7 @@ export function Hero() {
     if (stageContainerRef.current) ro.observe(stageContainerRef.current);
     return () => {
       clearTimeout(t);
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("load", measure);
       ro.disconnect();
     };
@@ -85,11 +90,11 @@ export function Hero() {
             {hero.eyebrow}
           </p>
 
-          <h1 className="font-display text-[clamp(60px,9.5vw,136px)] font-bold leading-[0.95] tracking-tighter">
+          <h1 className="font-display text-[clamp(44px,11vw,136px)] font-bold leading-[0.95] tracking-tighter sm:text-[clamp(60px,9.5vw,136px)]">
             {hero.name}
           </h1>
 
-          <p className="text-2xl leading-relaxed text-secondary sm:text-3xl">
+          <p className="text-xl leading-relaxed text-secondary sm:text-3xl">
             {hero.tagline.pre}
             <span className="font-medium text-accent">
               {hero.tagline.highlight}
@@ -97,7 +102,7 @@ export function Hero() {
             {hero.tagline.post}
           </p>
 
-          <p className="max-w-lg text-lg leading-relaxed text-secondary">
+          <p className="hidden max-w-lg text-lg leading-relaxed text-secondary sm:block">
             {hero.description}
           </p>
 
@@ -126,7 +131,7 @@ export function Hero() {
         </div>
       </div>
 
-      <div className="pointer-events-none relative h-[380px] sm:h-[440px] lg:absolute lg:inset-0 lg:h-auto">
+      <div className="pointer-events-none relative h-[45svh] sm:h-[50svh] lg:absolute lg:inset-0 lg:h-auto">
         <HeroStage
           containerRef={stageContainerRef}
           anchorRef={anchorRef}

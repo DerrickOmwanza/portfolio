@@ -10,7 +10,11 @@ import {
   type RefObject,
 } from "react";
 import { avatar, site } from "@/config";
-import { renderCounts, type DebugInfo } from "./avatar-scene";
+import {
+  renderCounts,
+  shouldUseSmallModel,
+  type DebugInfo,
+} from "./avatar-scene";
 
 const AvatarScene = dynamic(
   () => import("./avatar-scene").then((mod) => mod.AvatarScene),
@@ -49,7 +53,8 @@ export function HeroStage({
       "(prefers-reduced-motion: reduce)",
     ).matches;
     const poster = !detectWebGL() || detectLowPower();
-    return { reducedMotion, poster };
+    const smallFile = shouldUseSmallModel();
+    return { reducedMotion, poster, smallFile };
   });
 
   const skipEntrance =
@@ -60,15 +65,10 @@ export function HeroStage({
   const [arrived, setArrived] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
+  const [inView60, setInView60] = useState(false);
+  const [modelUrl, setModelUrl] = useState<string | null>(null);
+  const [loadPct, setLoadPct] = useState(0);
   const [renderKey, setRenderKey] = useState(0);
-
-  const phase: Phase = arrived
-    ? "arrived"
-    : sceneReady && fontsReady
-      ? skipEntrance
-        ? "arrived"
-        : "walking"
-      : "boot";
 
   const floorRef = useRef<HTMLDivElement>(null);
   const hudDistRef = useRef<HTMLSpanElement>(null);
@@ -76,6 +76,14 @@ export function HeroStage({
   const debugRef = useRef<DebugInfo>({});
   const debugOverlayRef = useRef<HTMLDivElement>(null);
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
+
+  const phase: Phase = arrived
+    ? "arrived"
+    : skipEntrance && sceneReady
+      ? "arrived"
+      : sceneReady && fontsReady && inView60 && modelUrl
+        ? "walking"
+        : "boot";
 
   const active = useStageActive(containerRef);
 
@@ -92,6 +100,63 @@ export function HeroStage({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => setInView60(entry.intersectionRatio >= 0.6),
+      { threshold: [0, 0.6, 1] },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [containerRef]);
+
+  useEffect(() => {
+    if (boot.poster) return;
+    let cancelled = false;
+    const path = boot.smallFile ? avatar.modelPathMobile : avatar.modelPath;
+    (async () => {
+      try {
+        const res = await fetch(path);
+        if (!res.body) {
+          if (!cancelled) {
+            setModelUrl(path);
+            setLoadPct(100);
+          }
+          return;
+        }
+        const total = Number(res.headers.get("content-length") ?? 0);
+        const reader = res.body.getReader();
+        const chunks: BlobPart[] = [];
+        let received = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done || !value) break;
+          chunks.push(value);
+          received += value.length;
+          const pct =
+            total > 0
+              ? Math.min(100, Math.round((received / total) * 100))
+              : Math.min(99, Math.round(received / 131072));
+          if (!cancelled) {
+            setLoadPct((prev) => (pct - prev >= 2 || pct >= 100 ? pct : prev));
+          }
+        }
+        if (cancelled) return;
+        setModelUrl(URL.createObjectURL(new Blob(chunks)));
+        setLoadPct(100);
+      } catch {
+        if (!cancelled) {
+          setModelUrl(path);
+          setLoadPct(100);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [boot.poster, boot.smallFile]);
 
   useEffect(() => {
     if (skipEntrance) {
@@ -129,6 +194,7 @@ export function HeroStage({
         `hero: ${cRect ? `${cRect.width.toFixed(0)}x${cRect.height.toFixed(0)}` : "?"}`,
         `dpr: ${(d.dpr ?? 0).toFixed(2)}`,
         `fps: ${(d.fps ?? 0).toFixed(0)}`,
+        `model: ${loadPct}% (${boot.smallFile ? "mobile" : "desktop"} file)`,
         `avatar height: ${(d.avatarPxH ?? 0).toFixed(0)} px`,
         `avatar x: ${(d.avatarX ?? 0).toFixed(2)} m (${(d.avatarXScreen ?? 0).toFixed(1)}% w)`,
         `start x: ${(d.startX ?? 0).toFixed(2)} m (${(d.startXScreen ?? 0).toFixed(1)}% w)`,
@@ -141,7 +207,7 @@ export function HeroStage({
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [phase, containerRef]);
+  }, [phase, containerRef, loadPct, boot.smallFile]);
 
   const onArrived = useCallback(() => {
     playedThisDocument = true;
@@ -167,7 +233,7 @@ export function HeroStage({
 
   const statusText =
     phase === "boot"
-      ? avatar.hud.acquiring
+      ? `${avatar.hud.acquiring} ${loadPct}%`
       : phase === "walking"
         ? avatar.hud.approaching
         : avatar.hud.arrived;
@@ -218,6 +284,7 @@ export function HeroStage({
               floorRef={floorRef}
               hudDistRef={hudDistRef}
               debugRef={debugRef}
+              modelUrl={modelUrl}
               phase={phase}
               isMobile={isMobile}
               reducedMotion={boot.reducedMotion}
