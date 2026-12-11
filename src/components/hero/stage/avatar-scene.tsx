@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   ContactShadows,
   Environment,
   Lightformer,
+  PerformanceMonitor,
   useAnimations,
   useGLTF,
 } from "@react-three/drei";
@@ -15,21 +16,27 @@ import { avatar } from "@/config";
 export type ScreenAnchor = { x: number; y: number } | null;
 
 type SceneProps = {
-  easedRef: React.RefObject<number>;
-  pointerRef: React.RefObject<{ x: number; y: number }>;
   anchorRef: React.RefObject<ScreenAnchor>;
+  pointerRef: React.RefObject<{ x: number; y: number }>;
+  floorRef: React.RefObject<HTMLDivElement | null>;
+  hudDistRef: React.RefObject<HTMLSpanElement | null>;
+  phase: "boot" | "walking" | "arrived";
   isMobile: boolean;
   reducedMotion: boolean;
   touchDevice: boolean;
   active: boolean;
   onReady: () => void;
+  onArrived: () => void;
 };
+
+export const renderCounts = { scene: 0, stage: 0 };
 
 const CHUNK_T0 = performance.now();
 
 const RAYCASTER = new THREE.Raycaster();
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const HIT = new THREE.Vector3();
+const PROJ = new THREE.Vector3();
 const NDC = new THREE.Vector2();
 
 function measureScene(scene: THREE.Object3D) {
@@ -42,6 +49,23 @@ function measureScene(scene: THREE.Object3D) {
   };
 }
 
+function useLightPoolTexture() {
+  return useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grad.addColorStop(0, "rgba(255,255,255,0.55)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+    }
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+}
+
 function Rig() {
   const { camera } = useThree();
 
@@ -49,7 +73,7 @@ function Rig() {
     camera.position.set(...avatar.camera.position);
     camera.lookAt(0, avatar.camera.lookAtY, 0);
     console.info(
-      `[hero-timing] 3D chunk loaded at ${performance.now() - CHUNK_T0 | 0}ms since scene module init`,
+      `[hero-timing] 3D chunk ready at ${((performance.now() - CHUNK_T0) | 0)}ms`,
     );
   }, [camera]);
 
@@ -57,38 +81,57 @@ function Rig() {
 }
 
 function Avatar({
-  easedRef,
-  pointerRef,
   anchorRef,
+  pointerRef,
+  floorRef,
+  hudDistRef,
+  phase,
   isMobile,
   reducedMotion,
   touchDevice,
   onReady,
+  onArrived,
 }: Pick<
   SceneProps,
-  | "easedRef"
-  | "pointerRef"
   | "anchorRef"
+  | "pointerRef"
+  | "floorRef"
+  | "hudDistRef"
+  | "phase"
   | "isMobile"
   | "reducedMotion"
   | "touchDevice"
   | "onReady"
+  | "onArrived"
 >) {
   const group = useRef<THREE.Group>(null);
-  const arrivalAt = useRef<number | null>(null);
   const walkRef = useRef<THREE.AnimationAction | null>(null);
   const idleRef = useRef<THREE.AnimationAction | null>(null);
   const headBoneRef = useRef<THREE.Bone | null>(null);
-  const prevX = useRef<number | null>(null);
-  const prevZ = useRef<number | null>(null);
-  const yawRef = useRef<number | null>(null);
-  const finalRef = useRef<THREE.Vector3 | null>(null);
+  const onReadyRef = useRef(onReady);
+  const path = useRef({
+    startX: 2.6,
+    startZ: 0.6,
+    endX: 0.7,
+    endZ: 0.1,
+    length: 2,
+    yaw: -1.2,
+  });
+  const timeline = useRef({ t: 0, duration: 3.6, done: false, hudAt: 0 });
+  const blend = useRef({
+    mode: "idle" as "idle" | "toWalk" | "walking" | "toIdle",
+    t: 0,
+    walkWeight: 0,
+  });
+  const frameStats = useRef({ frames: 0, total: 0, worst: 0, logged: 0 });
   const processedAnchor = useRef<ScreenAnchor>(null);
   const { scene, animations } = useGLTF(avatar.modelPath, false, true);
   const { actions, mixer } = useAnimations(animations, group);
   const { camera, gl, invalidate } = useThree();
 
   const fit = useMemo(() => measureScene(scene), [scene]);
+
+  const poolTexture = useLightPoolTexture();
 
   const resolveFinal = () => {
     const anchor = anchorRef.current;
@@ -99,27 +142,58 @@ function Avatar({
     const fraction = isMobile
       ? avatar.walk.bodyFractionMobile
       : avatar.walk.bodyFractionDesktop;
-    const distance =
-      avatar.targetHeight / (fraction * 2 * Math.tan(fovRad / 2));
-    const z = THREE.MathUtils.clamp(
+    const distance = avatar.targetHeight / (fraction * 2 * Math.tan(fovRad / 2));
+    const endZ = THREE.MathUtils.clamp(
       avatar.camera.position[2] - distance,
       avatar.walk.finalZClamp[0],
       avatar.walk.finalZClamp[1],
     );
-    const feetNdc = new THREE.Vector3(0, 0, z).project(camera);
-    const feetY = rect.top + ((1 - (feetNdc.y + 1) / 2) * rect.height);
-    NDC.set(
-      ((anchor.x - rect.left) / rect.width) * 2 - 1,
-      -((feetY - rect.top) / rect.height) * 2 + 1,
+    const startZ = endZ - avatar.walk.depthChange;
+
+    const feetYFor = (z: number) => {
+      PROJ.set(0, 0, z).project(camera);
+      return rect.top + (1 - (PROJ.y + 1) / 2) * rect.height;
+    };
+
+    const raycastX = (screenX: number, screenY: number) => {
+      NDC.set(
+        ((screenX - rect.left) / rect.width) * 2 - 1,
+        -((screenY - rect.top) / rect.height) * 2 + 1,
+      );
+      RAYCASTER.setFromCamera(NDC, camera);
+      if (RAYCASTER.ray.intersectPlane(FLOOR_PLANE, HIT)) {
+        return THREE.MathUtils.clamp(
+          HIT.x,
+          avatar.walk.finalXClamp[0],
+          avatar.walk.finalXClamp[1],
+        );
+      }
+      return 0;
+    };
+
+    const endX = raycastX(anchor.x, feetYFor(endZ));
+    const startX = raycastX(
+      rect.left + rect.width * avatar.walk.startScreenXFraction,
+      feetYFor(startZ),
     );
-    RAYCASTER.setFromCamera(NDC, camera);
-    if (!RAYCASTER.ray.intersectPlane(FLOOR_PLANE, HIT)) return;
-    const x = THREE.MathUtils.clamp(
-      HIT.x,
-      avatar.walk.finalXClamp[0],
-      avatar.walk.finalXClamp[1],
-    );
-    finalRef.current = new THREE.Vector3(x, 0, z);
+    const length = Math.hypot(endX - startX, endZ - startZ);
+    const duration = length / avatar.walk.speed;
+    const yaw =
+      Math.atan2(endX - startX, endZ - startZ) +
+      avatar.walk.facingTowardCamera;
+
+    path.current = { startX, startZ, endX, endZ, length, yaw };
+    timeline.current.duration = duration;
+    timeline.current.done = false;
+
+    const walk = walkRef.current;
+    if (walk) {
+      walk.timeScale = avatar.walk.speed / avatar.walk.strideSpeed;
+    }
+
+    if (hudDistRef.current) {
+      hudDistRef.current.textContent = `${length.toFixed(1)} ${avatar.hud.unit}`;
+    }
     processedAnchor.current = anchor;
   };
 
@@ -133,7 +207,7 @@ function Avatar({
       }
     });
     console.info(
-      `[avatar] measured height ${fit.measuredHeight.toFixed(2)}m (feet y=${fit.minY.toFixed(3)}) | scale ${fit.scale.toFixed(3)} | clips: [${clipNames.join(", ")}] | morphs: ${morphs.length ? morphs.join(", ") : "none — blink disabled"} | GLB fetched+parsed at ${(performance.now() - CHUNK_T0) | 0}ms`,
+      `[avatar] height ${fit.measuredHeight.toFixed(2)}m (feet y=${fit.minY.toFixed(3)}) scale ${fit.scale.toFixed(3)} | clips: [${clipNames.join(", ")}] | morphs: ${morphs.length ? morphs.join(", ") : "none — blink disabled"} | GLB parsed at ${((performance.now() - CHUNK_T0) | 0)}ms`,
     );
   }, [scene, animations, fit]);
 
@@ -181,11 +255,11 @@ function Avatar({
     idleRef.current = idle ?? null;
     if (walkRef.current) {
       walkRef.current.play();
-      walkRef.current.setEffectiveWeight(reducedMotion ? 0 : 1);
+      walkRef.current.setEffectiveWeight(0);
     }
     if (idleRef.current) {
       idleRef.current.play();
-      idleRef.current.setEffectiveWeight(reducedMotion ? 1 : 0);
+      idleRef.current.setEffectiveWeight(1);
     }
     if (!walk) console.warn(`[avatar] missing walk clip "${avatar.clips.walk}"`);
     if (!idle) console.warn(`[avatar] missing idle clip "${avatar.clips.idle}"`);
@@ -195,10 +269,14 @@ function Avatar({
     gl.compile(parentScene, camera);
     invalidate();
     console.info(
-      `[hero-timing] shaders compiled, first frame ready at ${(performance.now() - CHUNK_T0) | 0}ms — releasing entrance`,
+      `[hero-timing] shaders compiled at ${((performance.now() - CHUNK_T0) | 0)}ms — entrance gate open`,
     );
-    onReady();
-  }, [actions, mixer, reducedMotion, gl, camera, invalidate, onReady, scene]);
+    onReadyRef.current();
+  }, [actions, mixer, gl, camera, invalidate, scene]);
+
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
 
   const headBone = useMemo(() => {
     let found: THREE.Object3D | null = null;
@@ -212,7 +290,22 @@ function Avatar({
     headBoneRef.current = headBone;
   }, [headBone]);
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
+    const s = frameStats.current;
+    s.frames += 1;
+    s.total += delta;
+    if (delta > s.worst) s.worst = delta;
+    if (s.total - s.logged >= 2) {
+      const windowLen = s.total - s.logged;
+      const fps = s.frames / windowLen;
+      console.info(
+        `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(s.worst * 1000).toFixed(1)}ms`,
+      );
+      s.frames = 0;
+      s.logged = s.total;
+      s.worst = 0;
+    }
+
     const g = group.current;
     if (!g) return;
 
@@ -220,72 +313,64 @@ function Avatar({
       resolveFinal();
     }
 
-    const e = reducedMotion ? 1 : (easedRef.current ?? 0);
-    const startX = isMobile ? avatar.walk.startXMobile : avatar.walk.startXDesktop;
-    const final = finalRef.current;
+    const p = path.current;
+    const t = timeline.current;
 
-    if (!final) {
-      g.position.set(startX, 0, avatar.walk.startZ);
-      return;
+    if (phase === "arrived" || t.done) {
+      g.position.set(p.endX, 0, p.endZ);
+      g.rotation.y = p.yaw;
+    } else {
+      t.t += Math.min(delta, 0.1);
+      const active = Math.max(0, t.t - avatar.walk.readyDelay);
+      const progress = Math.min(active / t.duration, 1);
+
+      g.position.set(
+        p.startX + (p.endX - p.startX) * progress,
+        0,
+        p.startZ + (p.endZ - p.startZ) * progress,
+      );
+      g.rotation.y = p.yaw;
+
+      if (floorRef.current) {
+        floorRef.current.style.setProperty(
+          "--floor-y",
+          `${(progress * 60).toFixed(1)}px`,
+        );
+      }
+      if (hudDistRef.current && t.t - t.hudAt > 0.1) {
+        t.hudAt = t.t;
+        hudDistRef.current.textContent = `${(p.length * (1 - progress)).toFixed(1)} ${avatar.hud.unit}`;
+      }
+
+      if (progress >= 1) {
+        t.done = true;
+        if (blend.current.mode !== "idle") {
+          blend.current.mode = "toIdle";
+          blend.current.t = 0;
+        }
+        onArrived();
+      }
     }
 
-    const sx = startX;
-    const sz = avatar.walk.startZ;
-    const px = sx + (final.x - sx) * e;
-    const pz = sz + (final.z - sz) * e;
-    g.position.set(px, 0, pz);
-
+    const b = blend.current;
+    if (phase === "walking" && !t.done && b.mode === "idle" && t.t > avatar.walk.readyDelay) {
+      b.mode = "toWalk";
+      b.t = 0;
+    }
+    if (b.mode === "toWalk") {
+      b.t += Math.min(delta, 0.1);
+      b.walkWeight = Math.min(b.t / avatar.walk.initialBlend, 1);
+      if (b.walkWeight >= 1) b.mode = "walking";
+    } else if (b.mode === "toIdle") {
+      b.t += Math.min(delta, 0.1);
+      b.walkWeight = Math.max(1 - b.t / avatar.walk.finalBlend, 0);
+      if (b.walkWeight <= 0) b.mode = "idle";
+    }
     const walk = walkRef.current;
     const idle = idleRef.current;
-
-    if (e < 1) {
-      if (prevX.current !== null && prevZ.current !== null) {
-        const dx = px - prevX.current;
-        const dz = pz - prevZ.current;
-        if (walk) {
-          const groundSpeed = Math.hypot(dx, dz) / Math.max(delta, 0.001);
-          walk.timeScale = THREE.MathUtils.clamp(
-            groundSpeed / avatar.walk.strideSpeed,
-            avatar.walk.timeScaleClamp[0],
-            avatar.walk.timeScaleClamp[1],
-          );
-        }
-        if (Math.hypot(dx, dz) > 0.0005) {
-          const targetYaw = Math.atan2(dx, dz);
-          yawRef.current =
-            yawRef.current === null
-              ? targetYaw
-              : THREE.MathUtils.damp(yawRef.current, targetYaw, 6, delta);
-        }
-      }
-      prevX.current = px;
-      prevZ.current = pz;
-    } else {
-      if (arrivalAt.current === null) {
-        arrivalAt.current = state.clock.getElapsedTime();
-        prevX.current = null;
-        prevZ.current = null;
-      }
-      yawRef.current = THREE.MathUtils.damp(
-        yawRef.current ?? 0,
-        avatar.walk.finalYaw,
-        4,
-        delta,
-      );
-    }
-
-    g.rotation.y = yawRef.current ?? 0;
-
     if (walk && idle) {
-      if (e >= 1 && arrivalAt.current !== null) {
-        const fade = Math.min(
-          (state.clock.getElapsedTime() - arrivalAt.current) /
-            avatar.walk.crossfade,
-          1,
-        );
-        walk.setEffectiveWeight(1 - fade);
-        idle.setEffectiveWeight(fade);
-      }
+      walk.setEffectiveWeight(b.walkWeight);
+      idle.setEffectiveWeight(1 - b.walkWeight);
     }
 
     const headBone = headBoneRef.current;
@@ -320,13 +405,24 @@ function Avatar({
     <group ref={group} dispose={null}>
       <group scale={fit.scale}>
         <primitive object={scene} />
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0]}>
+          <planeGeometry args={[2.2, 2.2]} />
+          <meshBasicMaterial
+            map={poolTexture}
+            transparent
+            opacity={0.16}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
         <ContactShadows
           position={[0, 0.001, 0]}
           opacity={0.5}
           scale={1.4}
           blur={2.2}
           far={1.2}
-          resolution={512}
+          resolution={256}
+          frames={1}
         />
       </group>
     </group>
@@ -334,29 +430,32 @@ function Avatar({
 }
 
 export function AvatarScene({
-  easedRef,
-  pointerRef,
   anchorRef,
+  pointerRef,
+  floorRef,
+  hudDistRef,
+  phase,
   isMobile,
   reducedMotion,
   touchDevice,
   active,
   onReady,
+  onArrived,
 }: SceneProps) {
+  const [dpr, setDpr] = useState(1.5);
+
   useEffect(() => {
-    console.info(
-      `[hero-timing] entrance released to timeline at ${(performance.now() - CHUNK_T0) | 0}ms`,
-    );
-    onReady();
-  }, [onReady]);
+    renderCounts.scene += 1;
+  });
 
   return (
     <Canvas
-      dpr={[1, 2]}
+      dpr={dpr}
       frameloop={active ? "always" : "never"}
       gl={{ antialias: true, alpha: true }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = avatar.lights.exposure;
         gl.outputColorSpace = THREE.SRGBColorSpace;
       }}
       camera={{
@@ -367,8 +466,12 @@ export function AvatarScene({
       }}
       style={{ background: "transparent" }}
     >
+      <PerformanceMonitor
+        onIncline={() => setDpr(1.5)}
+        onDecline={() => setDpr(1)}
+      />
       <Rig />
-      <ambientLight intensity={0.35} />
+      <ambientLight intensity={0.4} />
       <directionalLight
         position={[2.5, 4, 2.5]}
         intensity={avatar.lights.keyIntensity}
@@ -377,6 +480,11 @@ export function AvatarScene({
         position={[-2, 1.9, 3]}
         intensity={avatar.lights.fillIntensity}
         color="#e8ecf2"
+      />
+      <directionalLight
+        position={[-2.5, 2.2, -2]}
+        intensity={avatar.lights.coolEdgeIntensity}
+        color={avatar.lights.coolEdgeColor}
       />
       <directionalLight
         position={[-2, 2.6, -2.5]}
@@ -417,13 +525,16 @@ export function AvatarScene({
       </Environment>
       <Suspense fallback={null}>
         <Avatar
-          easedRef={easedRef}
-          pointerRef={pointerRef}
           anchorRef={anchorRef}
+          pointerRef={pointerRef}
+          floorRef={floorRef}
+          hudDistRef={hudDistRef}
+          phase={phase}
           isMobile={isMobile}
           reducedMotion={reducedMotion}
           touchDevice={touchDevice}
           onReady={onReady}
+          onArrived={onArrived}
         />
       </Suspense>
     </Canvas>

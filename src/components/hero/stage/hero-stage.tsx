@@ -10,8 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { avatar, site } from "@/config";
-import { useEntrance } from "./use-entrance";
-import type { ScreenAnchor } from "./avatar-scene";
+import { renderCounts } from "./avatar-scene";
 
 const AvatarScene = dynamic(
   () => import("./avatar-scene").then((mod) => mod.AvatarScene),
@@ -29,7 +28,7 @@ type Phase = "boot" | "walking" | "arrived";
 
 type HeroStageProps = {
   containerRef: RefObject<HTMLDivElement | null>;
-  anchorRef: RefObject<ScreenAnchor>;
+  anchorRef: RefObject<{ x: number; y: number } | null>;
   isMobile: boolean;
   className?: string;
 };
@@ -53,48 +52,47 @@ export function HeroStage({
     boot.reducedMotion ||
     boot.poster;
 
-  const [phase, setPhase] = useState<Phase>("boot");
+  const [arrived, setArrived] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+
+  const phase: Phase = arrived
+    ? "arrived"
+    : sceneReady && fontsReady
+      ? skipEntrance
+        ? "arrived"
+        : "walking"
+      : "boot";
 
   const floorRef = useRef<HTMLDivElement>(null);
   const hudDistRef = useRef<HTMLSpanElement>(null);
-  const easedRef = useRef(skipEntrance ? 1 : 0);
   const pointerRef = useRef({ x: 0, y: 0 });
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
 
-  const duration = isMobile
-    ? avatar.walk.durationMobile
-    : avatar.walk.durationDesktop;
-
   const active = useStageActive(containerRef);
 
-  const onArrived = useCallback(() => {
-    playedThisDocument = true;
-    setPhase("arrived");
-  }, []);
-
-  const onSceneReady = useCallback(() => {
-    setPhase(skipEntrance ? "arrived" : "walking");
-  }, [skipEntrance]);
-
-  useEntrance({
-    enabled: phase === "walking",
-    duration,
-    targetRef: containerRef,
-    easedRef,
-    floorRef,
-    hudDistRef,
-    onArrived,
+  useEffect(() => {
+    renderCounts.stage += 1;
   });
 
   useEffect(() => {
+    let cancelled = false;
+    document.fonts.ready.then(() => {
+      if (!cancelled) setFontsReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (skipEntrance) {
-      easedRef.current = 1;
       if (hudDistRef.current) {
         hudDistRef.current.textContent = `0.0 ${avatar.hud.unit}`;
       }
       if (floorRef.current) {
-        floorRef.current.style.setProperty("--floor-y", "180px");
+        floorRef.current.style.setProperty("--floor-y", "60px");
       }
     }
   }, [skipEntrance]);
@@ -111,16 +109,26 @@ export function HeroStage({
     return () => window.removeEventListener("mousemove", onMove);
   }, [touchDevice]);
 
+  const onArrived = useCallback(() => {
+    playedThisDocument = true;
+    setArrived(true);
+    console.info(
+      `[hero-perf] entrance complete — React re-renders: scene ${renderCounts.scene}, stage ${renderCounts.stage}`,
+    );
+  }, []);
+
+  const onSceneReady = useCallback(() => setSceneReady(true), []);
+
   const replay = () => {
     if (phase === "walking") return;
     playedThisDocument = false;
-    easedRef.current = 0;
+    setArrived(false);
+    setSceneReady(false);
     setRenderKey((k) => k + 1);
-    setPhase("boot");
   };
 
   const floorStyle: CSSProperties = {
-    "--floor-y": skipEntrance ? "180px" : "0px",
+    "--floor-y": skipEntrance ? "60px" : "0px",
   } as CSSProperties;
 
   const statusText =
@@ -133,32 +141,14 @@ export function HeroStage({
   return (
     <div ref={containerRef} className={className}>
       <div className="relative h-full w-full overflow-hidden">
-        {!boot.poster && (
-          <div className="absolute inset-0">
-            <AvatarScene
-              key={renderKey}
-              easedRef={easedRef}
-              pointerRef={pointerRef}
-              anchorRef={anchorRef}
-              isMobile={isMobile}
-              reducedMotion={boot.reducedMotion}
-              touchDevice={touchDevice}
-              active={active}
-              onReady={onSceneReady}
-            />
-          </div>
-        )}
-
-        {boot.poster && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-            <span className="font-display text-7xl font-bold text-white/10">
-              DO
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
-              subject poster — 3d unavailable
-            </span>
-          </div>
-        )}
+        <div
+          aria-hidden
+          className="absolute bottom-0 right-0 top-0 w-[46%]"
+          style={{
+            background:
+              "radial-gradient(ellipse 70% 55% at 62% 62%, #1d1d20 0%, rgba(29,29,32,0.4) 45%, transparent 72%)",
+          }}
+        />
 
         <div
           aria-hidden
@@ -185,16 +175,44 @@ export function HeroStage({
           className="absolute inset-x-0 top-[38%] border-t border-line"
         />
 
+        {!boot.poster && (
+          <div className="absolute inset-0">
+            <AvatarScene
+              key={renderKey}
+              anchorRef={anchorRef}
+              pointerRef={pointerRef}
+              floorRef={floorRef}
+              hudDistRef={hudDistRef}
+              phase={phase}
+              isMobile={isMobile}
+              reducedMotion={boot.reducedMotion}
+              touchDevice={touchDevice}
+              active={active}
+              onReady={onSceneReady}
+              onArrived={onArrived}
+            />
+          </div>
+        )}
+
+        {boot.poster && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+            <span className="font-display text-7xl font-bold text-white/10">
+              DO
+            </span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
+              subject poster — 3d unavailable
+            </span>
+          </div>
+        )}
+
         <div className="pointer-events-none absolute inset-0 p-4 font-mono text-[10px] uppercase tracking-[0.15em] text-muted sm:p-5">
           <span className="absolute left-4 top-4 sm:left-5 sm:top-5">
             Fig. 01 · Subject: {site.name}
           </span>
           <span className="absolute right-4 top-4 sm:right-5 sm:top-5">
-            Dist{" "}
+            X{" "}
             <span ref={hudDistRef} className="text-foreground">
-              {skipEntrance
-                ? `0.0 ${avatar.hud.unit}`
-                : `${avatar.hud.startDistance.toFixed(1)} ${avatar.hud.unit}`}
+              0.0 {avatar.hud.unit}
             </span>
           </span>
           <span className="absolute bottom-4 left-4 sm:bottom-5 sm:left-5">

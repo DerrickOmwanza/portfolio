@@ -19,18 +19,37 @@ export function Hero() {
 
   useEffect(() => {
     const measure = () => {
+      const container = stageContainerRef.current;
+      if (!container) return;
+      const cRect = container.getBoundingClientRect();
+      const clampToStopRange = (x: number) =>
+        Math.min(
+          Math.max(
+            x,
+            cRect.left + cRect.width * avatar.walk.stopXRange[0],
+          ),
+          cRect.left + cRect.width * avatar.walk.stopXRange[1],
+        );
+
       if (window.innerWidth < 1024) {
-        const container = stageContainerRef.current;
-        if (!container) return;
-        const cRect = container.getBoundingClientRect();
         anchorRef.current = { x: cRect.left + cRect.width / 2, y: 0 };
         return;
       }
-      const text = textColRef.current?.getBoundingClientRect();
+
+      const text = textColRef.current;
       if (!text) return;
-      const gap = Math.max(window.innerWidth * avatar.walk.gapFraction, 90);
+      let widestRight = 0;
+      for (const child of Array.from(text.children)) {
+        widestRight = Math.max(
+          widestRight,
+          child.getBoundingClientRect().right,
+        );
+      }
+      const avatarScreenHeight =
+        avatar.walk.bodyFractionDesktop * cRect.height;
+      const halfAvatarWidth = avatarScreenHeight * 0.14;
       anchorRef.current = {
-        x: Math.min(text.right + gap, window.innerWidth - 60),
+        x: clampToStopRange(widestRight + halfAvatarWidth),
         y: 0,
       };
     };
@@ -50,10 +69,7 @@ export function Hero() {
       className="relative flex min-h-[calc(100svh-64px)] flex-col overflow-hidden"
     >
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 pt-24 pb-6 sm:px-10 lg:pt-20">
-        <div
-          ref={textColRef}
-          className="flex max-w-xl flex-col gap-6"
-        >
+        <div ref={textColRef} className="flex flex-col gap-6 lg:w-[48%]">
           <p className="flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.18em] text-muted">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
@@ -62,11 +78,11 @@ export function Hero() {
             {hero.eyebrow}
           </p>
 
-          <h1 className="font-display text-[clamp(56px,9vw,124px)] font-bold leading-[0.95] tracking-tighter">
+          <h1 className="font-display text-[clamp(60px,9.5vw,136px)] font-bold leading-[0.95] tracking-tighter">
             {hero.name}
           </h1>
 
-          <p className="text-xl leading-relaxed text-secondary sm:text-2xl">
+          <p className="text-2xl leading-relaxed text-secondary sm:text-3xl">
             {hero.tagline.pre}
             <span className="font-medium text-accent">
               {hero.tagline.highlight}
@@ -74,7 +90,7 @@ export function Hero() {
             {hero.tagline.post}
           </p>
 
-          <p className="max-w-md leading-relaxed text-secondary">
+          <p className="max-w-lg text-lg leading-relaxed text-secondary">
             {hero.description}
           </p>
 
