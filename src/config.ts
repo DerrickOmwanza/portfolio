@@ -89,6 +89,14 @@ export const avatar = {
     maxPitch: 0.17,
     damp: 4,
   },
+  perf: {
+    dprMax: 1.5,
+    dprMin: 1,
+    lowFps: 20,
+    lowMs: 2000,
+    recoverFps: 45,
+    recoverMs: 1000,
+  },
 };
 
 export const nav = {

@@ -57,9 +57,16 @@ export function Hero() {
     measure();
     const t = setTimeout(measure, 400);
     window.addEventListener("resize", measure);
+    window.addEventListener("load", measure);
+    document.fonts.ready.then(() => measure());
+    const ro = new ResizeObserver(() => measure());
+    if (textColRef.current) ro.observe(textColRef.current);
+    if (stageContainerRef.current) ro.observe(stageContainerRef.current);
     return () => {
       clearTimeout(t);
       window.removeEventListener("resize", measure);
+      window.removeEventListener("load", measure);
+      ro.disconnect();
     };
   }, []);
 

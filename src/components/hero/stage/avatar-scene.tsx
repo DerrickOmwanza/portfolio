@@ -1,12 +1,18 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   ContactShadows,
   Environment,
   Lightformer,
-  PerformanceMonitor,
   useAnimations,
   useGLTF,
 } from "@react-three/drei";
@@ -15,11 +21,24 @@ import { avatar } from "@/config";
 
 export type ScreenAnchor = { x: number; y: number } | null;
 
+export type DebugInfo = {
+  dpr?: number;
+  fps?: number;
+  avatarPxH?: number;
+  avatarX?: number;
+  startX?: number;
+  stopX?: number;
+  avatarXScreen?: number;
+  startXScreen?: number;
+  stopXScreen?: number;
+};
+
 type SceneProps = {
   anchorRef: React.RefObject<ScreenAnchor>;
   pointerRef: React.RefObject<{ x: number; y: number }>;
   floorRef: React.RefObject<HTMLDivElement | null>;
   hudDistRef: React.RefObject<HTMLSpanElement | null>;
+  debugRef: React.RefObject<DebugInfo>;
   phase: "boot" | "walking" | "arrived";
   isMobile: boolean;
   reducedMotion: boolean;
@@ -85,6 +104,7 @@ function Avatar({
   pointerRef,
   floorRef,
   hudDistRef,
+  debugRef,
   phase,
   isMobile,
   reducedMotion,
@@ -97,6 +117,7 @@ function Avatar({
   | "pointerRef"
   | "floorRef"
   | "hudDistRef"
+  | "debugRef"
   | "phase"
   | "isMobile"
   | "reducedMotion"
@@ -123,7 +144,6 @@ function Avatar({
     t: 0,
     walkWeight: 0,
   });
-  const frameStats = useRef({ frames: 0, total: 0, worst: 0, logged: 0 });
   const processedAnchor = useRef<ScreenAnchor>(null);
   const { scene, animations } = useGLTF(avatar.modelPath, false, true);
   const { actions, mixer } = useAnimations(animations, group);
@@ -133,7 +153,7 @@ function Avatar({
 
   const poolTexture = useLightPoolTexture();
 
-  const resolveFinal = () => {
+  const resolveFinal = useCallback(() => {
     const anchor = anchorRef.current;
     if (!anchor) return;
     const rect = gl.domElement.getBoundingClientRect();
@@ -171,7 +191,8 @@ function Avatar({
       return 0;
     };
 
-    const endX = raycastX(anchor.x, feetYFor(endZ));
+    const feetY = feetYFor(endZ);
+    const endX = raycastX(anchor.x, feetY);
     const startX = raycastX(
       rect.left + rect.width * avatar.walk.startScreenXFraction,
       feetYFor(startZ),
@@ -181,6 +202,14 @@ function Avatar({
     const yaw =
       Math.atan2(endX - startX, endZ - startZ) +
       avatar.walk.facingTowardCamera;
+
+    PROJ.set(endX, avatar.targetHeight, endZ).project(camera);
+    const headY = rect.top + (1 - (PROJ.y + 1) / 2) * rect.height;
+    PROJ.set(endX, 0, endZ).project(camera);
+    const avatarXScreen = ((PROJ.x + 1) / 2) * 100;
+    PROJ.set(startX, 0, startZ).project(camera);
+    const startXScreen = ((PROJ.x + 1) / 2) * 100;
+    const stopXScreen = avatarXScreen;
 
     path.current = { startX, startZ, endX, endZ, length, yaw };
     timeline.current.duration = duration;
@@ -194,8 +223,24 @@ function Avatar({
     if (hudDistRef.current) {
       hudDistRef.current.textContent = `${length.toFixed(1)} ${avatar.hud.unit}`;
     }
+
+    debugRef.current.avatarPxH = Math.max(feetY - headY, 0);
+    debugRef.current.avatarX = endX;
+    debugRef.current.startX = startX;
+    debugRef.current.stopX = endX;
+    debugRef.current.avatarXScreen = avatarXScreen;
+    debugRef.current.startXScreen = startXScreen;
+    debugRef.current.stopXScreen = stopXScreen;
+
     processedAnchor.current = anchor;
-  };
+  }, [anchorRef, isMobile, camera, gl, hudDistRef, debugRef]);
+
+  useEffect(() => {
+    const el = gl.domElement.parentElement ?? gl.domElement;
+    const ro = new ResizeObserver(() => resolveFinal());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [gl, resolveFinal]);
 
   useEffect(() => {
     const clipNames = animations.map((a) => a.name);
@@ -291,21 +336,6 @@ function Avatar({
   }, [headBone]);
 
   useFrame((_, delta) => {
-    const s = frameStats.current;
-    s.frames += 1;
-    s.total += delta;
-    if (delta > s.worst) s.worst = delta;
-    if (s.total - s.logged >= 2) {
-      const windowLen = s.total - s.logged;
-      const fps = s.frames / windowLen;
-      console.info(
-        `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(s.worst * 1000).toFixed(1)}ms`,
-      );
-      s.frames = 0;
-      s.logged = s.total;
-      s.worst = 0;
-    }
-
     const g = group.current;
     if (!g) return;
 
@@ -429,11 +459,89 @@ function Avatar({
   );
 }
 
+function PerfGovernor({
+  phase,
+  debugRef,
+  dprRef,
+  setDpr,
+}: {
+  phase: SceneProps["phase"];
+  debugRef: React.RefObject<DebugInfo>;
+  dprRef: React.RefObject<number>;
+  setDpr: (v: number) => void;
+}) {
+  const s = useRef({
+    frames: 0,
+    total: 0,
+    worst: 0,
+    logged: 0,
+    lowSince: 0,
+    highSince: 0,
+  });
+
+  useFrame((_, delta) => {
+    const st = s.current;
+    st.frames += 1;
+    st.total += delta;
+    if (delta > st.worst) st.worst = delta;
+    if (st.total - st.logged < 2) return;
+
+    const win = st.total - st.logged;
+    const fps = st.frames / win;
+    console.info(
+      `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(st.worst * 1000).toFixed(1)}ms`,
+    );
+    debugRef.current.fps = fps;
+
+    const now = performance.now();
+    if (fps < avatar.perf.lowFps) {
+      if (st.lowSince === 0) st.lowSince = now;
+      if (
+        phase === "arrived" &&
+        dprRef.current > avatar.perf.dprMin &&
+        now - st.lowSince >= avatar.perf.lowMs
+      ) {
+        dprRef.current = avatar.perf.dprMin;
+        setDpr(avatar.perf.dprMin);
+        debugRef.current.dpr = avatar.perf.dprMin;
+        console.info(
+          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMin} (sustained <${avatar.perf.lowFps} fps after entrance)`,
+        );
+      }
+    } else {
+      st.lowSince = 0;
+    }
+    if (fps > avatar.perf.recoverFps) {
+      if (st.highSince === 0) st.highSince = now;
+      if (
+        dprRef.current < avatar.perf.dprMax &&
+        now - st.highSince >= avatar.perf.recoverMs
+      ) {
+        dprRef.current = avatar.perf.dprMax;
+        setDpr(avatar.perf.dprMax);
+        debugRef.current.dpr = avatar.perf.dprMax;
+        console.info(
+          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMax} (fps recovered)`,
+        );
+      }
+    } else {
+      st.highSince = 0;
+    }
+
+    st.frames = 0;
+    st.logged = st.total;
+    st.worst = 0;
+  });
+
+  return null;
+}
+
 export function AvatarScene({
   anchorRef,
   pointerRef,
   floorRef,
   hudDistRef,
+  debugRef,
   phase,
   isMobile,
   reducedMotion,
@@ -442,7 +550,8 @@ export function AvatarScene({
   onReady,
   onArrived,
 }: SceneProps) {
-  const [dpr, setDpr] = useState(1.5);
+  const [dpr, setDpr] = useState(avatar.perf.dprMax);
+  const dprRef = useRef(avatar.perf.dprMax);
 
   useEffect(() => {
     renderCounts.scene += 1;
@@ -457,6 +566,7 @@ export function AvatarScene({
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = avatar.lights.exposure;
         gl.outputColorSpace = THREE.SRGBColorSpace;
+        debugRef.current.dpr = gl.getPixelRatio();
       }}
       camera={{
         fov: avatar.camera.fov,
@@ -466,9 +576,11 @@ export function AvatarScene({
       }}
       style={{ background: "transparent" }}
     >
-      <PerformanceMonitor
-        onIncline={() => setDpr(1.5)}
-        onDecline={() => setDpr(1)}
+      <PerfGovernor
+        phase={phase}
+        debugRef={debugRef}
+        dprRef={dprRef}
+        setDpr={setDpr}
       />
       <Rig />
       <ambientLight intensity={0.4} />
@@ -529,6 +641,7 @@ export function AvatarScene({
           pointerRef={pointerRef}
           floorRef={floorRef}
           hudDistRef={hudDistRef}
+          debugRef={debugRef}
           phase={phase}
           isMobile={isMobile}
           reducedMotion={reducedMotion}

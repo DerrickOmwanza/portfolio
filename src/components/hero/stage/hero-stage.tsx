@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { avatar, site } from "@/config";
-import { renderCounts } from "./avatar-scene";
+import { renderCounts, type DebugInfo } from "./avatar-scene";
 
 const AvatarScene = dynamic(
   () => import("./avatar-scene").then((mod) => mod.AvatarScene),
@@ -22,6 +22,11 @@ let playedThisDocument = false;
 const FORCE_REPLAY_PARAM =
   typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).has("replay")
+    : false;
+
+const DEBUG_PARAM =
+  typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).has("debug")
     : false;
 
 type Phase = "boot" | "walking" | "arrived";
@@ -68,6 +73,8 @@ export function HeroStage({
   const floorRef = useRef<HTMLDivElement>(null);
   const hudDistRef = useRef<HTMLSpanElement>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
+  const debugRef = useRef<DebugInfo>({});
+  const debugOverlayRef = useRef<HTMLDivElement>(null);
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
 
   const active = useStageActive(containerRef);
@@ -108,6 +115,33 @@ export function HeroStage({
     window.addEventListener("mousemove", onMove, { passive: true });
     return () => window.removeEventListener("mousemove", onMove);
   }, [touchDevice]);
+
+  useEffect(() => {
+    if (!DEBUG_PARAM) return;
+    const tick = () => {
+      const overlay = debugOverlayRef.current;
+      if (!overlay) return;
+      const d = debugRef.current;
+      const cRect = containerRef.current?.getBoundingClientRect();
+      const lines = [
+        `build: ${process.env.NEXT_PUBLIC_GIT_SHA ?? "dev"}`,
+        `window: ${window.innerWidth}x${window.innerHeight}`,
+        `hero: ${cRect ? `${cRect.width.toFixed(0)}x${cRect.height.toFixed(0)}` : "?"}`,
+        `dpr: ${(d.dpr ?? 0).toFixed(2)}`,
+        `fps: ${(d.fps ?? 0).toFixed(0)}`,
+        `avatar height: ${(d.avatarPxH ?? 0).toFixed(0)} px`,
+        `avatar x: ${(d.avatarX ?? 0).toFixed(2)} m (${(d.avatarXScreen ?? 0).toFixed(1)}% w)`,
+        `start x: ${(d.startX ?? 0).toFixed(2)} m (${(d.startXScreen ?? 0).toFixed(1)}% w)`,
+        `stop x: ${(d.stopX ?? 0).toFixed(2)} m (${(d.stopXScreen ?? 0).toFixed(1)}% w)`,
+        `state: ${phase}`,
+        `renders: scene ${renderCounts.scene} / stage ${renderCounts.stage}`,
+      ];
+      overlay.textContent = lines.join("\n");
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [phase, containerRef]);
 
   const onArrived = useCallback(() => {
     playedThisDocument = true;
@@ -183,6 +217,7 @@ export function HeroStage({
               pointerRef={pointerRef}
               floorRef={floorRef}
               hudDistRef={hudDistRef}
+              debugRef={debugRef}
               phase={phase}
               isMobile={isMobile}
               reducedMotion={boot.reducedMotion}
@@ -231,6 +266,13 @@ export function HeroStage({
         >
           ↻ Replay
         </button>
+
+        {DEBUG_PARAM && (
+          <div
+            ref={debugOverlayRef}
+            className="font-mono absolute left-4 top-1/3 z-20 whitespace-pre rounded-lg border border-line bg-background/90 p-3 text-[10px] leading-relaxed text-secondary"
+          />
+        )}
       </div>
     </div>
   );
