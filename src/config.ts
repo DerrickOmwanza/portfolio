@@ -39,20 +39,21 @@ export const hero = {
 };
 
 export const avatar = {
-  modelPath: "/models/standin-derrick.glb",
-  clips: { walk: "walk", idle: "idle" },
-  modelScale: 1,
+  modelPath: "/models/derrick.glb",
+  clips: { walk: "Walk", idle: "Idle" },
+  targetHeight: 1.85,
   camera: {
-    fov: 32,
+    fov: 30,
     position: [0, 1.45, 3.55] as [number, number, number],
     lookAtY: 0.95,
-    visibleHeightAtArrival: 1.95,
+    visibleHeightChoices: [1.75, 1.95, 2.2],
   },
   walk: {
     startZ: -18,
     startDelay: 0.3,
     duration: 4.8,
-    timeScale: 1.1,
+    strideSpeed: 1.27,
+    timeScaleClamp: [0.6, 3.5] as [number, number],
     crossfade: 0.4,
     leftFraction: 0.08,
     driftStart: 0.75,
@@ -64,7 +65,13 @@ export const avatar = {
     arrived: "Arrived",
     unit: "m",
   },
-  lights: { rimIntensity: 2.4, rimColor: "#e8442e" },
+  lights: {
+    keyIntensity: 1.1,
+    fillIntensity: 0.5,
+    rimIntensity: 1.6,
+    rimColor: "#e8442e",
+    envIntensity: 0.35,
+  },
   headFollow: {
     maxYaw: 0.35,
     maxPitch: 0.17,

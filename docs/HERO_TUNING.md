@@ -7,11 +7,12 @@ Change → save → the dev server hot-reloads the scene instantly.
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.camera.fov` | `32` | Lower = more compressed, "telephoto" look. Keep 28–36. |
+| `avatar.camera.fov` | `30` | Lower = more compressed, "telephoto" look. Keep 28–36. |
 | `avatar.camera.position` | `[0, 1.45, 3.55]` | Camera height (y) and distance (z). Raising y looks down on the subject. |
 | `avatar.camera.lookAtY` | `0.95` | Vertical aim point. Lower = subject appears higher in frame. |
-| `avatar.camera.visibleHeightAtArrival` | `1.95` | World-units of vertical space the avatar fills at arrival. **Raise if his head is clipped at the final pose; lower if he looks small.** |
-| `avatar.modelScale` | `1` | Uniform scale of the GLB. Use if the real model's proportions differ. |
+| `avatar.camera.visibleHeightChoices` | `[1.75, 1.95, 2.2]` | Framing presets at arrival — pick with `?cam=1` (tight), `?cam=2` (default), `?cam=3` (loose) in the URL. |
+| `avatar.targetHeight` | `1.85` | Physical world-height the avatar is scaled to (auto-measured from the GLB bounding box). |
+| `avatar.fitHeightFraction` | — | Unused; height comes from `targetHeight` vs measured bbox. |
 
 ## The walk
 
@@ -20,7 +21,8 @@ Change → save → the dev server hot-reloads the scene instantly.
 | `avatar.walk.startZ` | `-18` | Vanishing-point depth. More negative = smaller start. |
 | `avatar.walk.startDelay` | `0.3` | Seconds after page paint before the walk begins. |
 | `avatar.walk.duration` | `4.8` | Total walk time. HUD counter and floor scroll share it. |
-| `avatar.walk.timeScale` | `1.1` | Walk-clip playback speed. **The foot-slide check:** if feet slide on the floor, raise timeScale; if the stride looks frantic, lower it. |
+| `avatar.walk.strideSpeed` | `1.27` | Meters/second of the Walk clip at timeScale 1. TimeScale is driven per-frame from actual ground speed ÷ this — stride stays matched to the floor, no foot sliding. **If feet slide, lower this; if the stride looks frantic, raise it.** |
+| `avatar.walk.timeScaleClamp` | `[0.6, 3.5]` | Min/max playback speed during the walk. |
 | `avatar.walk.crossfade` | `0.4` | Seconds of walk→idle blend on arrival. |
 | `avatar.walk.leftFraction` | `0.08` | Final horizontal position: 0.08 = 8% from the stage's left edge. |
 | `avatar.walk.driftStart` | `0.75` | Progress (0–1) at which he starts drifting left while still walking forward. |
@@ -42,12 +44,14 @@ three 60 px cells). Grid cell size is `60px` in
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.lights.rimIntensity` | `2.4` | Strength of the red rim light behind the right shoulder. |
+| `avatar.lights.keyIntensity` | `1.1` | Soft key light, front-right-high. |
+| `avatar.lights.fillIntensity` | `0.5` | Gentle fill from the camera side so the face stays readable. |
+| `avatar.lights.rimIntensity` | `1.6` | Faint red rim light behind the right shoulder. |
 | `avatar.lights.rimColor` | `#e8442e` | Rim light color (matches the site accent). |
+| `avatar.lights.envIntensity` | `0.35` | Studio IBL preset intensity (`<Environment preset="studio">`). |
 
-Key/fill/ambient intensities are inline in
-`src/components/hero/stage/avatar-scene.tsx` (`<ambientLight>`,
-two `<directionalLight>`s).
+Ambient (0.35) is inline in
+`src/components/hero/stage/avatar-scene.tsx`.
 
 ## Head follow
 

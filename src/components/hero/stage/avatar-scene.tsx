@@ -1,8 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import {
+  Component,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, useAnimations, useGLTF } from "@react-three/drei";
+import {
+  ContactShadows,
+  Environment,
+  useAnimations,
+  useGLTF,
+} from "@react-three/drei";
 import * as THREE from "three";
 import { avatar } from "@/config";
 
@@ -13,6 +25,17 @@ type SceneProps = {
   active: boolean;
   onReady: () => void;
 };
+
+class EnvBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) return null;
+    return this.props.children;
+  }
+}
 
 function Rig() {
   const { camera } = useThree();
@@ -25,30 +48,65 @@ function Rig() {
   return null;
 }
 
+const CAM_PARAM =
+  typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("cam")
+    : null;
+
+const SCENE_MODULE_T0 = performance.now();
+
+function measureScene(scene: THREE.Object3D) {
+  const box = new THREE.Box3().setFromObject(scene);
+  const measuredHeight = Math.max(box.max.y - box.min.y, 0.001);
+  return {
+    measuredHeight,
+    minY: box.min.y,
+    scale: avatar.targetHeight / measuredHeight,
+  };
+}
+
+function useVisibleHeight(): number {
+  return useMemo(() => {
+    const idx =
+      CAM_PARAM === "1" || CAM_PARAM === "2" || CAM_PARAM === "3"
+        ? Number(CAM_PARAM) - 1
+        : 1;
+    const choices = avatar.camera.visibleHeightChoices;
+    return choices[idx] ?? choices[1];
+  }, []);
+}
+
 function Avatar({
   easedRef,
   reducedMotion,
   touchDevice,
-}: Pick<SceneProps, "easedRef" | "reducedMotion" | "touchDevice">) {
+  visibleHeight,
+}: {
+  easedRef: React.RefObject<number>;
+  reducedMotion: boolean;
+  touchDevice: boolean;
+  visibleHeight: number;
+}) {
   const group = useRef<THREE.Group>(null);
   const arrivalAt = useRef<number | null>(null);
   const walkRef = useRef<THREE.AnimationAction | null>(null);
   const idleRef = useRef<THREE.AnimationAction | null>(null);
   const headBoneRef = useRef<THREE.Bone | null>(null);
-  const blinkRef = useRef<THREE.Mesh[]>([]);
-  const { scene, animations } = useGLTF(avatar.modelPath);
+  const prevZ = useRef<number | null>(null);
+  const { scene, animations } = useGLTF(avatar.modelPath, false, true);
   const { actions, mixer } = useAnimations(animations, group);
-  const { size, pointer } = useThree();
+  const { size, pointer, gl } = useThree();
+
+  const fit = useMemo(() => measureScene(scene), [scene]);
 
   const final = useMemo(() => {
     const fovRad = THREE.MathUtils.degToRad(avatar.camera.fov);
     const aspect = size.width / size.height;
-    const visH = avatar.camera.visibleHeightAtArrival;
-    const dist = visH / (2 * Math.tan(fovRad / 2));
-    const visW = visH * aspect;
+    const dist = visibleHeight / (2 * Math.tan(fovRad / 2));
+    const visW = visibleHeight * aspect;
     const x = -visW / 2 + avatar.walk.leftFraction * visW;
     return { x, z: avatar.camera.position[2] - dist };
-  }, [size]);
+  }, [size, visibleHeight]);
 
   const headBone = useMemo(() => {
     let found: THREE.Object3D | null = null;
@@ -62,13 +120,84 @@ function Avatar({
     headBoneRef.current = headBone;
   }, [headBone]);
 
+  useEffect(() => {
+    const maxAniso = gl.capabilities.getMaxAnisotropy();
+    const report: string[] = [];
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        const m = mat as THREE.MeshStandardMaterial;
+        if (!m || !m.isMeshStandardMaterial) continue;
+        const isHair = /hair/i.test(m.name);
+        const isLens = /glasses_1|lens/i.test(m.name);
+        if (m.transparent && isHair) {
+          m.depthWrite = true;
+          m.alphaTest = 0.08;
+          mesh.renderOrder = 2;
+        } else if (m.transparent && isLens) {
+          m.depthWrite = false;
+          mesh.renderOrder = 3;
+        }
+        for (const value of Object.values(m)) {
+          const tex = value as THREE.Texture;
+          if (tex && tex.isTexture) {
+            tex.anisotropy = maxAniso;
+          }
+        }
+        if (/body|skin/i.test(m.name)) {
+          m.roughness = 0.65;
+        }
+        const mapCS = m.map ? m.map.colorSpace : "n/a";
+        report.push(
+          `${mesh.name} :: ${m.name} :: transparent=${m.transparent} depthWrite=${m.depthWrite} alphaTest=${m.alphaTest} roughness=${m.roughness.toFixed(2)} mapColorSpace=${mapCS}`,
+        );
+      }
+    });
+    console.info(`[avatar] materials:\n${report.join("\n")}`);
+  }, [scene, gl]);
+
+  useEffect(() => {
+    const clipNames = animations.map((a) => a.name);
+    const morphs: string[] = [];
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.morphTargetDictionary) {
+        morphs.push(...Object.keys(mesh.morphTargetDictionary));
+      }
+    });
+    console.info(
+      `[avatar] measured height ${fit.measuredHeight.toFixed(2)}m (feet at y=${fit.minY.toFixed(3)}) | scale ${fit.scale.toFixed(3)} | clips found: [${clipNames.join(", ")}] (expected: [${avatar.clips.walk}, ${avatar.clips.idle}]) | morph targets: ${morphs.length ? morphs.join(", ") : "none — blink disabled"}`,
+    );
+  }, [scene, animations, fit]);
+
+  useEffect(() => {
+    const walk = actions[avatar.clips.walk];
+    const idle = actions[avatar.clips.idle];
+    walkRef.current = walk ?? null;
+    idleRef.current = idle ?? null;
+    if (walkRef.current) {
+      walkRef.current.play();
+      walkRef.current.setEffectiveWeight(reducedMotion ? 0 : 1);
+    }
+    if (idleRef.current) {
+      idleRef.current.play();
+      idleRef.current.setEffectiveWeight(reducedMotion ? 1 : 0);
+    }
+    if (!walk) {
+      console.warn(`[avatar] missing walk clip "${avatar.clips.walk}"`);
+    }
+    if (!idle) {
+      console.warn(`[avatar] missing idle clip "${avatar.clips.idle}"`);
+    }
+    mixer.update(0);
+  }, [actions, mixer, reducedMotion]);
+
   const blinkMeshes = useMemo(() => {
     const meshes: THREE.Mesh[] = [];
     scene.traverse((obj) => {
-      const mesh = obj as THREE.Mesh & {
-        morphTargetDictionary?: Record<string, number>;
-        morphTargetInfluences?: number[];
-      };
+      const mesh = obj as THREE.Mesh;
       if (
         mesh.morphTargetDictionary &&
         mesh.morphTargetInfluences &&
@@ -81,25 +210,7 @@ function Avatar({
   }, [scene]);
 
   useEffect(() => {
-    const walk = actions[avatar.clips.walk];
-    const idle = actions[avatar.clips.idle];
-    walkRef.current = walk ?? null;
-    idleRef.current = idle ?? null;
-    if (walkRef.current) {
-      walkRef.current.timeScale = avatar.walk.timeScale;
-      walkRef.current.play();
-      walkRef.current.setEffectiveWeight(reducedMotion ? 0 : 1);
-    }
-    if (idleRef.current) {
-      idleRef.current.play();
-      idleRef.current.setEffectiveWeight(reducedMotion ? 1 : 0);
-    }
-    mixer.update(0);
-  }, [actions, mixer, reducedMotion]);
-
-  useEffect(() => {
-    blinkRef.current = blinkMeshes;
-    if (blinkRef.current.length === 0) return;
+    if (blinkMeshes.length === 0) return;
     let timer: ReturnType<typeof setTimeout>;
     let raf = 0;
     const blink = () => {
@@ -108,7 +219,7 @@ function Avatar({
       const step = () => {
         const t = (performance.now() - start) / duration;
         const w = t >= 1 ? 0 : Math.sin(t * Math.PI);
-        for (const mesh of blinkRef.current) {
+        for (const mesh of blinkMeshes) {
           for (const [name, idx] of Object.entries(
             mesh.morphTargetDictionary ?? {},
           )) {
@@ -142,6 +253,20 @@ function Avatar({
 
     const walk = walkRef.current;
     const idle = idleRef.current;
+
+    if (walk) {
+      if (e < 1) {
+        if (prevZ.current !== null && delta > 0) {
+          const groundSpeed = Math.abs(g.position.z - prevZ.current) / delta;
+          walk.timeScale = THREE.MathUtils.clamp(
+            groundSpeed / avatar.walk.strideSpeed,
+            avatar.walk.timeScaleClamp[0],
+            avatar.walk.timeScaleClamp[1],
+          );
+        }
+      }
+      prevZ.current = g.position.z;
+    }
 
     if (walk && idle) {
       if (e >= 1 && arrivalAt.current === null) {
@@ -186,16 +311,18 @@ function Avatar({
   });
 
   return (
-    <group ref={group} scale={avatar.modelScale} dispose={null}>
-      <primitive object={scene} />
-      <ContactShadows
-        position={[0, 0.001, 0]}
-        opacity={0.55}
-        scale={3.2}
-        blur={2.4}
-        far={2.2}
-        resolution={512}
-      />
+    <group ref={group} dispose={null}>
+      <group scale={fit.scale}>
+        <primitive object={scene} />
+        <ContactShadows
+          position={[0, 0.001, 0]}
+          opacity={0.5}
+          scale={1.4}
+          blur={2.2}
+          far={1.2}
+          resolution={512}
+        />
+      </group>
     </group>
   );
 }
@@ -207,7 +334,12 @@ export function AvatarScene({
   active,
   onReady,
 }: SceneProps) {
+  const visibleHeight = useVisibleHeight();
+
   useEffect(() => {
+    console.info(
+      `[avatar] scene ready (chunk load + GLB fetch + compile) in ${(performance.now() - SCENE_MODULE_T0).toFixed(0)}ms`,
+    );
     onReady();
   }, [onReady]);
 
@@ -216,6 +348,10 @@ export function AvatarScene({
       dpr={[1, 2]}
       frameloop={active ? "always" : "never"}
       gl={{ antialias: true, alpha: true }}
+      onCreated={({ gl }) => {
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.outputColorSpace = THREE.SRGBColorSpace;
+      }}
       camera={{
         fov: avatar.camera.fov,
         near: 0.1,
@@ -225,19 +361,35 @@ export function AvatarScene({
       style={{ background: "transparent" }}
     >
       <Rig />
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[2.5, 4, 2.5]} intensity={1.1} />
-      <directionalLight position={[-3, 2, 1]} intensity={0.35} color="#cdd8e6" />
+      <ambientLight intensity={0.35} />
+      <directionalLight
+        position={[2.5, 4, 2.5]}
+        intensity={avatar.lights.keyIntensity}
+      />
+      <directionalLight
+        position={[-2, 1.9, 3]}
+        intensity={avatar.lights.fillIntensity}
+        color="#e8ecf2"
+      />
       <directionalLight
         position={[-2, 2.6, -2.5]}
         intensity={avatar.lights.rimIntensity}
         color={avatar.lights.rimColor}
       />
+      <EnvBoundary>
+        <Suspense fallback={null}>
+          <Environment
+            preset="studio"
+            environmentIntensity={avatar.lights.envIntensity}
+          />
+        </Suspense>
+      </EnvBoundary>
       <Suspense fallback={null}>
         <Avatar
           easedRef={easedRef}
           reducedMotion={reducedMotion}
           touchDevice={touchDevice}
+          visibleHeight={visibleHeight}
         />
       </Suspense>
     </Canvas>
