@@ -14,6 +14,19 @@ export const hero = {
     highlight: "ships",
     post: ".",
   },
+  description:
+    "I design, build and ship production systems — payments, auth, monitoring — for real clients.",
+  tags: ["React · Next.js", "Node · PostgreSQL", "Security-first"],
+  buttons: {
+    primary: { label: "See my work", href: "#work" },
+    secondary: {
+      label: "Get in touch",
+      href: "mailto:janganyaderrick@gmail.com",
+    },
+  },
+};
+
+export const about = {
   terminal: {
     title: "~/derrick — zsh",
     lines: [
@@ -29,13 +42,6 @@ export const hero = {
     { label: "Learning", value: "Linux · Networking · Cloud" },
     { label: "Status", value: "Open to freelance builds", live: true },
   ],
-  buttons: {
-    primary: { label: "See my work", href: "#work" },
-    secondary: {
-      label: "Get in touch",
-      href: "mailto:janganyaderrick@gmail.com",
-    },
-  },
 };
 
 export const avatar = {
@@ -44,23 +50,30 @@ export const avatar = {
   targetHeight: 1.85,
   camera: {
     fov: 30,
-    position: [0, 1.45, 3.55] as [number, number, number],
-    lookAtY: 0.95,
-    visibleHeightChoices: [1.75, 1.95, 2.2],
+    position: [0, 1.1, 6.5] as [number, number, number],
+    lookAtY: 1.05,
   },
   walk: {
-    startZ: -18,
-    startDelay: 0.3,
-    duration: 4.8,
+    startXDesktop: 2.6,
+    startXMobile: 0,
+    startZ: -16,
+    startDelay: 0.25,
+    durationDesktop: 3.5,
+    durationMobile: 3,
     strideSpeed: 1.27,
     timeScaleClamp: [0.6, 3.5] as [number, number],
     crossfade: 0.4,
-    leftFraction: 0.08,
-    driftStart: 0.75,
-    bodyTurn: 0.18,
+    turnDuration: 0.6,
+    finalYaw: -0.3,
+    bodyFractionDesktop: 0.52,
+    bodyFractionMobile: 0.6,
+    gapFraction: 0.05,
+    finalZClamp: [-2, 1.2] as [number, number],
+    finalXClamp: [-3, 3] as [number, number],
   },
   hud: {
     startDistance: 24,
+    acquiring: "Acquiring subject…",
     approaching: "Approaching",
     arrived: "Arrived",
     unit: "m",
@@ -77,7 +90,6 @@ export const avatar = {
     maxPitch: 0.17,
     damp: 4,
   },
-  sessionKey: "derrick-hero-entrance",
 };
 
 export const nav = {

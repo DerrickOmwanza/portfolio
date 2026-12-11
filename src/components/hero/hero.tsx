@@ -1,92 +1,115 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { hero } from "@/config";
+import { useEffect, useRef } from "react";
+import { hero, avatar } from "@/config";
+import type { ScreenAnchor } from "./stage/avatar-scene";
 
-const Stage = dynamic(
-  () => import("./stage/stage").then((mod) => mod.Stage),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="relative h-[460px] overflow-hidden rounded-lg border border-line lg:h-[560px]" />
-    ),
-  },
+const HeroStage = dynamic(
+  () => import("./stage/hero-stage").then((mod) => mod.HeroStage),
+  { ssr: false, loading: () => null },
 );
 
 export function Hero() {
+  const textColRef = useRef<HTMLDivElement>(null);
+  const stageContainerRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<ScreenAnchor>(null);
+  const isMobile =
+    typeof window !== "undefined" && window.innerWidth < 1024;
+
+  useEffect(() => {
+    const measure = () => {
+      if (window.innerWidth < 1024) {
+        const container = stageContainerRef.current;
+        if (!container) return;
+        const cRect = container.getBoundingClientRect();
+        anchorRef.current = { x: cRect.left + cRect.width / 2, y: 0 };
+        return;
+      }
+      const text = textColRef.current?.getBoundingClientRect();
+      if (!text) return;
+      const gap = Math.max(window.innerWidth * avatar.walk.gapFraction, 90);
+      anchorRef.current = {
+        x: Math.min(text.right + gap, window.innerWidth - 60),
+        y: 0,
+      };
+    };
+
+    measure();
+    const t = setTimeout(measure, 400);
+    window.addEventListener("resize", measure);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+
   return (
     <section
       id="top"
-      className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 pt-28 pb-16 sm:px-10 lg:min-h-[100svh] lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:pt-24"
+      className="relative flex min-h-[calc(100svh-64px)] flex-col overflow-hidden"
     >
-      <div className="flex flex-col gap-7">
-        <p className="flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.18em] text-muted">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-          </span>
-          {hero.eyebrow}
-        </p>
-
-        <h1 className="font-display text-[clamp(56px,9vw,124px)] font-bold leading-[0.95] tracking-tighter">
-          {hero.name}
-        </h1>
-
-        <p className="text-xl leading-relaxed text-secondary sm:text-2xl">
-          {hero.tagline.pre}
-          <span className="font-medium text-accent">{hero.tagline.highlight}</span>
-          {hero.tagline.post}
-        </p>
-
-        <div className="w-fit rounded-lg border border-line bg-white/[0.02] px-5 py-4">
-          <p className="font-mono mb-2 text-[10px] uppercase tracking-[0.15em] text-muted">
-            {hero.terminal.title}
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 pt-24 pb-6 sm:px-10 lg:pt-20">
+        <div
+          ref={textColRef}
+          className="flex max-w-xl flex-col gap-6"
+        >
+          <p className="flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.18em] text-muted">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+            </span>
+            {hero.eyebrow}
           </p>
-          <div className="flex flex-col gap-1.5 font-mono text-[13px] leading-relaxed">
-            {hero.terminal.lines.map((line, i) => (
-              <p key={i} className={line.prompt ? "text-foreground" : "text-secondary"}>
-                {line.prompt && <span className="mr-2 text-accent">$</span>}
-                {line.text}
-              </p>
+
+          <h1 className="font-display text-[clamp(56px,9vw,124px)] font-bold leading-[0.95] tracking-tighter">
+            {hero.name}
+          </h1>
+
+          <p className="text-xl leading-relaxed text-secondary sm:text-2xl">
+            {hero.tagline.pre}
+            <span className="font-medium text-accent">
+              {hero.tagline.highlight}
+            </span>
+            {hero.tagline.post}
+          </p>
+
+          <p className="max-w-md leading-relaxed text-secondary">
+            {hero.description}
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            {hero.tags.map((tag) => (
+              <span
+                key={tag}
+                className="font-mono rounded-md border border-line px-3 py-1.5 text-xs text-secondary"
+              >
+                {tag}
+              </span>
             ))}
-            <p>
-              <span className="mr-2 text-accent">$</span>
-              <span className="animate-pulse text-accent">▍</span>
-            </p>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line">
-          {hero.specGrid.map((spec) => (
-            <div key={spec.label} className="bg-background p-4">
-              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted">
-                {spec.label}
-              </p>
-              <p className="mt-1.5 flex items-center gap-2 text-sm text-foreground">
-                {spec.live && (
-                  <span className="relative flex h-1.5 w-1.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
-                  </span>
-                )}
-                {spec.value}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-1 flex flex-wrap items-center gap-4">
-          <a href={hero.buttons.primary.href} className="btn-primary font-display text-sm">
-            {hero.buttons.primary.label}
-          </a>
-          <a href={hero.buttons.secondary.href} className="btn-ghost text-sm">
-            {hero.buttons.secondary.label}
-          </a>
+          <div className="mt-2 flex flex-wrap items-center gap-4">
+            <a
+              href={hero.buttons.primary.href}
+              className="btn-primary font-display text-sm"
+            >
+              {hero.buttons.primary.label}
+            </a>
+            <a href={hero.buttons.secondary.href} className="btn-ghost text-sm">
+              {hero.buttons.secondary.label}
+            </a>
+          </div>
         </div>
       </div>
 
-      <div>
-        <Stage />
+      <div className="pointer-events-none relative h-[380px] sm:h-[440px] lg:absolute lg:inset-0 lg:h-auto">
+        <HeroStage
+          containerRef={stageContainerRef}
+          anchorRef={anchorRef}
+          isMobile={isMobile}
+          className="h-full w-full"
+        />
       </div>
     </section>
   );

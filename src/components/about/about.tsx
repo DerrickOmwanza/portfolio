@@ -1,6 +1,7 @@
 import { Compass, Rocket, ShieldCheck } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { SectionHeader } from "@/components/section-header";
+import { about } from "@/config";
 
 const FACTS = [
   { key: "location", value: "Nairobi, Kenya" },
@@ -65,6 +66,46 @@ export function About() {
                   </div>
                 ))}
               </dl>
+            </div>
+
+            <div className="rounded-lg border border-line bg-white/[0.02] px-5 py-4">
+              <p className="font-mono mb-2 text-[10px] uppercase tracking-[0.15em] text-muted">
+                {about.terminal.title}
+              </p>
+              <div className="flex flex-col gap-1.5 font-mono text-[13px] leading-relaxed">
+                {about.terminal.lines.map((line, i) => (
+                  <p
+                    key={i}
+                    className={line.prompt ? "text-foreground" : "text-secondary"}
+                  >
+                    {line.prompt && <span className="mr-2 text-accent">$</span>}
+                    {line.text}
+                  </p>
+                ))}
+                <p>
+                  <span className="mr-2 text-accent">$</span>
+                  <span className="animate-pulse text-accent">▍</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line">
+              {about.specGrid.map((spec) => (
+                <div key={spec.label} className="bg-background p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted">
+                    {spec.label}
+                  </p>
+                  <p className="mt-1.5 flex items-center gap-2 text-sm text-foreground">
+                    {spec.live && (
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+                        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
+                      </span>
+                    )}
+                    {spec.value}
+                  </p>
+                </div>
+              ))}
             </div>
           </Reveal>
 

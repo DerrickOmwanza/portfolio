@@ -1,4 +1,4 @@
-# Hero Tuning Guide
+# Hero Tuning Guide (V2 — full-bleed canvas, diagonal entrance)
 
 Every tunable constant lives in `src/config.ts` under `avatar`.
 Change → save → the dev server hot-reloads the scene instantly.
@@ -7,63 +7,71 @@ Change → save → the dev server hot-reloads the scene instantly.
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.camera.fov` | `30` | Lower = more compressed, "telephoto" look. Keep 28–36. |
-| `avatar.camera.position` | `[0, 1.45, 3.55]` | Camera height (y) and distance (z). Raising y looks down on the subject. |
-| `avatar.camera.lookAtY` | `0.95` | Vertical aim point. Lower = subject appears higher in frame. |
-| `avatar.camera.visibleHeightChoices` | `[1.75, 1.95, 2.2]` | Framing presets at arrival — pick with `?cam=1` (tight), `?cam=2` (default), `?cam=3` (loose) in the URL. |
-| `avatar.targetHeight` | `1.85` | Physical world-height the avatar is scaled to (auto-measured from the GLB bounding box). |
-| `avatar.fitHeightFraction` | — | Unused; height comes from `targetHeight` vs measured bbox. |
+| `avatar.camera.fov` | `30` | Telephoto look. Keep 28–36. |
+| `avatar.camera.position` | `[0, 1.1, 6.5]` | Level, full-body framing. Distance is consumed by the size target below. |
+| `avatar.camera.lookAtY` | `1.05` | Aim height. Near-level keeps the horizon near mid-frame. |
+| `avatar.targetHeight` | `1.85` | Physical world-height (auto-measured from GLB bbox, scaled to this). |
+
+## Arrival size & position
+
+| Constant | Default | Effect |
+|---|---|---|
+| `avatar.walk.bodyFractionDesktop` | `0.52` | Avatar height as fraction of viewport height at arrival. **The main size knob.** |
+| `avatar.walk.bodyFractionMobile` | `0.6` | Same, for the stacked mobile stage. |
+| `avatar.walk.gapFraction` | `0.05` | Gap between the text column's right edge and his final x (min 90px). |
+| `avatar.walk.finalXClamp` / `finalZClamp` | `[-3,3]` / `[-2,1.2]` | Safety bounds for the raycast-derived final position. |
 
 ## The walk
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.walk.startZ` | `-18` | Vanishing-point depth. More negative = smaller start. |
-| `avatar.walk.startDelay` | `0.3` | Seconds after page paint before the walk begins. |
-| `avatar.walk.duration` | `4.8` | Total walk time. HUD counter and floor scroll share it. |
-| `avatar.walk.strideSpeed` | `1.27` | Meters/second of the Walk clip at timeScale 1. TimeScale is driven per-frame from actual ground speed ÷ this — stride stays matched to the floor, no foot sliding. **If feet slide, lower this; if the stride looks frantic, raise it.** |
-| `avatar.walk.timeScaleClamp` | `[0.6, 3.5]` | Min/max playback speed during the walk. |
-| `avatar.walk.crossfade` | `0.4` | Seconds of walk→idle blend on arrival. |
-| `avatar.walk.leftFraction` | `0.08` | Final horizontal position: 0.08 = 8% from the stage's left edge. |
-| `avatar.walk.driftStart` | `0.75` | Progress (0–1) at which he starts drifting left while still walking forward. |
-| `avatar.walk.bodyTurn` | `0.18` | Radians of body yaw applied during the drift (positive = turns toward the text). |
+| `avatar.walk.startXDesktop` | `2.6` | Back-right spawn (world x). |
+| `avatar.walk.startXMobile` | `0` | Center spawn on mobile. |
+| `avatar.walk.startZ` | `-16` | Spawn depth near the horizon. |
+| `avatar.walk.startDelay` | `0.25` | Delay after the entrance is released (post shader-compile). |
+| `avatar.walk.durationDesktop` | `3.5` | Walk time desktop (decel over last 0.5s). |
+| `avatar.walk.durationMobile` | `3` | Walk time mobile. |
+| `avatar.walk.strideSpeed` | `1.27` | Clip speed (m/s) at timeScale 1; timeScale = ground speed ÷ this per frame. **Foot-slide knob.** |
+| `avatar.walk.timeScaleClamp` | `[0.6, 3.5]` | Playback speed bounds. |
+| `avatar.walk.crossfade` | `0.4` | Walk→idle blend on arrival. |
+| `avatar.walk.turnDuration` | `0.6` | Yaw damp time to face camera at arrival. |
+| `avatar.walk.finalYaw` | `-0.3` | Final facing (≈17° turn toward the text). |
 
 ## HUD & floor
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.hud.startDistance` | `24` | The counter's starting meters; decays to 0.0 in sync with the walk. |
-| `avatar.hud.unit` / labels | `"m"` / `"Approaching"` / `"Arrived"` | HUD copy. |
+| `avatar.hud.startDistance` | `24` | Counter start; decays along the same profile as the walk. |
+| `avatar.hud.acquiring / approaching / arrived` | — | HUD status copy per phase. |
 
-Floor scroll distance is a constant in
-`src/components/hero/stage/use-entrance.ts` → `FLOOR_SHIFT_PX` (`180`,
-three 60 px cells). Grid cell size is `60px` in
-`.stage-floor-perspective` (`src/app/globals.css`).
+Floor scroll distance: `FLOOR_SHIFT_PX` (`180`) in
+`use-entrance.ts`; grid cell `60px` in `.stage-floor-perspective`
+(`globals.css`). Horizon line + glow: `top-[38%]` in `hero-stage.tsx`.
 
 ## Lights
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.lights.keyIntensity` | `1.1` | Soft key light, front-right-high. |
-| `avatar.lights.fillIntensity` | `0.5` | Gentle fill from the camera side so the face stays readable. |
-| `avatar.lights.rimIntensity` | `1.6` | Faint red rim light behind the right shoulder. |
-| `avatar.lights.rimColor` | `#e8442e` | Rim light color (matches the site accent). |
-| `avatar.lights.envIntensity` | `0.35` | Studio IBL preset intensity (`<Environment preset="studio">`). |
-
-Ambient (0.35) is inline in
-`src/components/hero/stage/avatar-scene.tsx`.
+| `avatar.lights.keyIntensity` | `1.1` | Soft key, front-right-high. |
+| `avatar.lights.fillIntensity` | `0.5` | Camera-side fill for the face. |
+| `avatar.lights.rimIntensity` | `1.6` | Faint red rim behind right shoulder. |
+| `avatar.lights.rimColor` | `#e8442e` | Rim color = site accent. |
+| `avatar.lights.envIntensity` | `0.35` | Procedural Lightformer studio IBL (zero network). |
 
 ## Head follow
 
 | Constant | Default | Effect |
 |---|---|---|
 | `avatar.headFollow.maxYaw` | `0.35` | Max horizontal head turn (~20°). |
-| `avatar.headFollow.maxPitch` | `0.17` | Max vertical head tilt (~10°). |
-| `avatar.headFollow.damp` | `4` | Smoothing. Higher = snappier tracking. |
+| `avatar.headFollow.maxPitch` | `0.17` | Max vertical tilt (~10°). |
+| `avatar.headFollow.damp` | `4` | Smoothing. |
 
-Disabled automatically on touch devices and for reduced-motion users.
+Driven by a window-level mousemove (the canvas is pointer-events-none).
+Disabled on touch devices and for reduced-motion users.
 
-## Stage DOM
+## Entrance policy
 
-- Stage height: `h-[460px] lg:h-[560px]` in `stage.tsx` (mobile/desktop).
-- Horizon line + glow position: `top-[38%]` in `stage.tsx`.
+- Plays on **every fresh page load / reload** (module-scope flag only
+  suppresses it on in-app navigations within the same document).
+- `?replay=1` forces it; the ↻ Replay button re-runs it.
+- Starts only after shaders are compiled (`gl.compile`) — never mid-pop-in.

@@ -36,7 +36,7 @@ export function SiteNav() {
   return (
     <motion.header {...motionProps} className="fixed inset-x-0 top-4 z-50 px-4">
       <nav
-        className={`glass mx-auto flex max-w-3xl items-center justify-between rounded-full py-2.5 pl-5 pr-2.5 transition-shadow duration-300 ${
+        className={`mx-auto flex max-w-3xl items-center justify-between rounded-full border border-line bg-background/85 py-2.5 pl-5 pr-2.5 backdrop-blur-md transition-shadow duration-300 ${
           scrolled ? "shadow-[0_8px_40px_-12px_rgba(0,0,0,0.8)]" : ""
         }`}
         aria-label="Main navigation"

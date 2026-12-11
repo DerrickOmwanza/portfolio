@@ -5,23 +5,33 @@ import { avatar } from "@/config";
 
 type EntranceOptions = {
   enabled: boolean;
+  duration: number;
   targetRef: RefObject<HTMLElement | null>;
   easedRef: RefObject<number>;
   floorRef: RefObject<HTMLDivElement | null>;
   hudDistRef: RefObject<HTMLSpanElement | null>;
-  hudStatusRef: RefObject<HTMLSpanElement | null>;
   onArrived: () => void;
 };
 
 const FLOOR_SHIFT_PX = 180;
 
+export function entranceProfile(p: number, duration: number): number {
+  const td = Math.min(0.5 / duration, 0.25);
+  const vMax = 1 / (1 - td / 2);
+  if (p >= 1) return 1;
+  const tLin = 1 - td;
+  if (p <= tLin) return vMax * p;
+  const t = p - tLin;
+  return vMax * tLin + vMax * (t - (t * t) / (2 * td));
+}
+
 export function useEntrance({
   enabled,
+  duration,
   targetRef,
   easedRef,
   floorRef,
   hudDistRef,
-  hudStatusRef,
   onArrived,
 }: EntranceOptions) {
   useEffect(() => {
@@ -38,29 +48,26 @@ export function useEntrance({
       if (start === null) start = now;
       const elapsed = (now - start - pausedTotal) / 1000;
       const t = Math.max(0, elapsed - avatar.walk.startDelay);
-      const p = Math.min(t / avatar.walk.duration, 1);
-      const eased = 1 - Math.pow(1 - p, 3);
+      const p = Math.min(t / duration, 1);
+      const profile = entranceProfile(p, duration);
 
-      easedRef.current = eased;
+      easedRef.current = profile;
 
       if (hudDistRef.current) {
         hudDistRef.current.textContent = `${(
           avatar.hud.startDistance *
-          (1 - eased)
+          (1 - profile)
         ).toFixed(1)} ${avatar.hud.unit}`;
       }
       if (floorRef.current) {
         floorRef.current.style.setProperty(
           "--floor-y",
-          `${(eased * FLOOR_SHIFT_PX).toFixed(1)}px`,
+          `${(p * FLOOR_SHIFT_PX).toFixed(1)}px`,
         );
       }
 
       if (p >= 1) {
         done = true;
-        if (hudStatusRef.current) {
-          hudStatusRef.current.textContent = avatar.hud.arrived;
-        }
         onArrived();
         return;
       }
@@ -101,5 +108,5 @@ export function useEntrance({
       document.removeEventListener("visibilitychange", onVisibility);
       io.disconnect();
     };
-  }, [enabled, easedRef, floorRef, hudDistRef, hudStatusRef, onArrived, targetRef]);
+  }, [enabled, duration, easedRef, floorRef, hudDistRef, onArrived, targetRef]);
 }
