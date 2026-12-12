@@ -62,12 +62,26 @@ export function Hero() {
     document.fonts.ready.then(() => measure());
     const ro = new ResizeObserver(() => measure());
     if (textColRef.current) ro.observe(textColRef.current);
-    if (stageContainerRef.current) ro.observe(stageContainerRef.current);
+    let roContainer: ResizeObserver | null = null;
+    let polls = 0;
+    const pollForContainer = () => {
+      measure();
+      if (stageContainerRef.current) {
+        roContainer = new ResizeObserver(() => measure());
+        roContainer.observe(stageContainerRef.current);
+      } else if (polls < 40) {
+        polls += 1;
+        setTimeout(pollForContainer, 200);
+      }
+    };
+    const pollId = setTimeout(pollForContainer, 200);
     return () => {
       clearTimeout(t);
+      clearTimeout(pollId);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("load", measure);
       ro.disconnect();
+      roContainer?.disconnect();
     };
   }, []);
 

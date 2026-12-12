@@ -148,6 +148,7 @@ function Avatar({
   const pendingResolveRef = useRef(false);
   const stability = useRef({
     compiledAt: 0,
+    openedAt: 0,
     open: false,
     samples: [] as number[],
   });
@@ -160,12 +161,13 @@ function Avatar({
 
   const poolTexture = useLightPoolTexture();
 
-  const resolveFinal = useCallback(() => {
+  const resolveFinal = useCallback(
+    (override?: ScreenAnchor) => {
     if (walkFrozenRef.current) {
       pendingResolveRef.current = true;
       return;
     }
-    const anchor = anchorRef.current;
+    const anchor = override ?? anchorRef.current;
     if (!anchor) return;
     const rect = gl.domElement.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
@@ -240,7 +242,7 @@ function Avatar({
     debugRef.current.stopXScreen = stopXScreen;
 
     resolvedRef.current = true;
-    processedAnchor.current = anchor;
+    processedAnchor.current = anchor ?? null;
   }, [anchorRef, isMobile, camera, gl, debugRef]);
 
   useEffect(() => {
@@ -377,6 +379,7 @@ function Avatar({
           st.samples.length >= 30 && avg < 0.024 && worst < 0.1;
         if (stable || waited > 3000) {
           st.open = true;
+          st.openedAt = performance.now();
           console.info(
             `[hero-gate] open after ${waited.toFixed(0)}ms (last ${st.samples.length} frames: avg ${(avg * 1000).toFixed(1)}ms, worst ${(worst * 1000).toFixed(1)}ms${stable ? "" : " — 3s timeout, starting anyway"})`,
           );
@@ -387,6 +390,24 @@ function Avatar({
 
     if (anchorRef.current !== processedAnchor.current) {
       resolveFinal();
+    }
+
+    if (
+      phase === "walking" &&
+      !resolvedRef.current &&
+      stability.current.openedAt > 0 &&
+      performance.now() - stability.current.openedAt > 1200
+    ) {
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width > 0) {
+        console.info(
+          `[hero] anchor unresolved 1.2s after gate — walking with stage-fraction fallback`,
+        );
+        resolveFinal({
+          x: rect.left + rect.width * (isMobile ? 0.5 : 0.64),
+          y: 0,
+        });
+      }
     }
 
     const p = path.current;
