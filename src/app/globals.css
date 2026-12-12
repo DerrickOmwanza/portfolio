@@ -105,12 +105,15 @@ body {
   .btn-primary {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
     background: var(--accent);
     color: #fff;
+    font-size: 16px;
     font-weight: 600;
+    height: 52px;
     border-radius: 10px;
-    padding: 0.75rem 1.5rem;
+    padding: 0 1.75rem;
     transition:
       background 0.2s ease,
       transform 0.2s ease;
@@ -123,13 +126,16 @@ body {
   .btn-ghost {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
     background: transparent;
     border: 1px solid var(--border);
     color: var(--foreground);
+    font-size: 16px;
     font-weight: 500;
+    height: 52px;
     border-radius: 10px;
-    padding: 0.75rem 1.5rem;
+    padding: 0 1.75rem;
     transition:
       border-color 0.2s ease,
       background 0.2s ease;
@@ -137,6 +143,30 @@ body {
   .btn-ghost:hover {
     border-color: var(--border-strong);
     background: var(--surface);
+  }
+
+  .btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.5rem 1.25rem;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease;
+  }
+  .btn-outline:hover {
+    background: var(--accent-soft);
+  }
+
+  .fade-in {
+    animation: fade-in 0.7s ease both;
   }
 
   .stage-floor-perspective {
@@ -205,6 +235,17 @@ body {
   }
   50% {
     transform: translate(50px, -35px) scale(1.12);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

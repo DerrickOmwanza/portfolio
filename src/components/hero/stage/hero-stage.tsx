@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { avatar, site } from "@/config";
+import { avatar } from "@/config";
 import {
   renderCounts,
   shouldUseSmallModel,
@@ -71,11 +71,22 @@ export function HeroStage({
   const [renderKey, setRenderKey] = useState(0);
 
   const floorRef = useRef<HTMLDivElement>(null);
-  const hudDistRef = useRef<HTMLSpanElement>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
   const debugRef = useRef<DebugInfo>({});
   const debugOverlayRef = useRef<HTMLDivElement>(null);
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
+
+  useEffect(() => {
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    const file = boot.smallFile ? avatar.modelPathMobile : avatar.modelPath;
+    console.info(
+      `[model] chose ${file} because width=${window.innerWidth}, saveData=${!!conn?.saveData}, effectiveType=${conn?.effectiveType ?? "unknown"}, deviceMemory=${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? "unknown"}`,
+    );
+  }, [boot.smallFile]);
 
   const phase: Phase = arrived
     ? "arrived"
@@ -160,9 +171,6 @@ export function HeroStage({
 
   useEffect(() => {
     if (skipEntrance) {
-      if (hudDistRef.current) {
-        hudDistRef.current.textContent = `0.0 ${avatar.hud.unit}`;
-      }
       if (floorRef.current) {
         floorRef.current.style.setProperty("--floor-y", "60px");
       }
@@ -231,12 +239,12 @@ export function HeroStage({
     "--floor-y": skipEntrance ? "60px" : "0px",
   } as CSSProperties;
 
-  const statusText =
+  const statusChip =
     phase === "boot"
-      ? `${avatar.hud.acquiring} ${loadPct}%`
+      ? { text: `${avatar.hud.acquiring} ${loadPct}%`, arrived: false }
       : phase === "walking"
-        ? avatar.hud.approaching
-        : avatar.hud.arrived;
+        ? { text: avatar.hud.walkingIn, arrived: false }
+        : { text: avatar.hud.available, arrived: true };
 
   return (
     <div ref={containerRef} className={className}>
@@ -282,7 +290,6 @@ export function HeroStage({
               anchorRef={anchorRef}
               pointerRef={pointerRef}
               floorRef={floorRef}
-              hudDistRef={hudDistRef}
               debugRef={debugRef}
               modelUrl={modelUrl}
               phase={phase}
@@ -307,22 +314,22 @@ export function HeroStage({
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-0 p-4 font-mono text-[10px] uppercase tracking-[0.15em] text-muted sm:p-5">
-          <span className="absolute left-4 top-4 sm:left-5 sm:top-5">
-            Fig. 01 · Subject: {site.name}
-          </span>
-          <span className="absolute right-4 top-4 sm:right-5 sm:top-5">
-            X{" "}
-            <span ref={hudDistRef} className="text-foreground">
-              0.0 {avatar.hud.unit}
+        <div className="pointer-events-none absolute bottom-4 left-4 sm:bottom-5 sm:left-5">
+          {statusChip.arrived ? (
+            <span className="fade-in glass inline-flex items-center gap-2 rounded-full px-3.5 py-2">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+              </span>
+              <span className="font-mono text-xs text-foreground">
+                {statusChip.text}
+              </span>
             </span>
-          </span>
-          <span className="absolute bottom-4 left-4 sm:bottom-5 sm:left-5">
-            {statusText}
-          </span>
-          <span className="absolute bottom-4 right-4 sm:bottom-5 sm:right-5">
-            Scale 1:1
-          </span>
+          ) : (
+            <span className="font-mono text-xs text-muted">
+              {statusChip.text}
+            </span>
+          )}
         </div>
 
         <button

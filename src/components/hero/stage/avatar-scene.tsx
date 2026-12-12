@@ -37,7 +37,6 @@ type SceneProps = {
   anchorRef: React.RefObject<ScreenAnchor>;
   pointerRef: React.RefObject<{ x: number; y: number }>;
   floorRef: React.RefObject<HTMLDivElement | null>;
-  hudDistRef: React.RefObject<HTMLSpanElement | null>;
   debugRef: React.RefObject<DebugInfo>;
   modelUrl: string | null;
   phase: "boot" | "walking" | "arrived";
@@ -117,7 +116,6 @@ function Avatar({
   anchorRef,
   pointerRef,
   floorRef,
-  hudDistRef,
   debugRef,
   phase,
   isMobile,
@@ -148,6 +146,12 @@ function Avatar({
     walkWeight: 0,
   });
   const processedAnchor = useRef<ScreenAnchor>(null);
+  const stability = useRef({
+    compiledAt: 0,
+    open: false,
+    samples: [] as number[],
+  });
+  const walkPerf = useRef({ started: false, t: 0, frames: 0, total: 0, worst: 0 });
   const { scene, animations } = useGLTF(modelUrl, false, true);
   const { actions, mixer } = useAnimations(animations, group);
   const { camera, gl, invalidate } = useThree();
@@ -223,10 +227,6 @@ function Avatar({
       walk.timeScale = avatar.walk.speed / avatar.walk.strideSpeed;
     }
 
-    if (hudDistRef.current) {
-      hudDistRef.current.textContent = `${length.toFixed(1)} ${avatar.hud.unit}`;
-    }
-
     debugRef.current.avatarPxH = Math.max(feetY - headY, 0);
     debugRef.current.avatarX = endX;
     debugRef.current.startX = startX;
@@ -236,7 +236,7 @@ function Avatar({
     debugRef.current.stopXScreen = stopXScreen;
 
     processedAnchor.current = anchor;
-  }, [anchorRef, isMobile, camera, gl, hudDistRef, debugRef]);
+  }, [anchorRef, isMobile, camera, gl, debugRef]);
 
   useEffect(() => {
     const el = gl.domElement.parentElement ?? gl.domElement;
@@ -313,13 +313,31 @@ function Avatar({
     if (!idle) console.warn(`[avatar] missing idle clip "${avatar.clips.idle}"`);
     mixer.update(0);
 
+    let uploaded = 0;
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        const m = mat as THREE.MeshStandardMaterial;
+        if (!m) continue;
+        for (const value of Object.values(m)) {
+          const tex = value as THREE.Texture;
+          if (tex && tex.isTexture) {
+            gl.initTexture(tex);
+            uploaded += 1;
+          }
+        }
+      }
+    });
+
     const parentScene = (group.current?.parent as THREE.Object3D) ?? scene;
     gl.compile(parentScene, camera);
     invalidate();
+    stability.current.compiledAt = performance.now();
     console.info(
-      `[hero-timing] shaders compiled at ${((performance.now() - CHUNK_T0) | 0)}ms — entrance gate open`,
+      `[hero-timing] shaders compiled + ${uploaded} textures uploaded at ${((performance.now() - CHUNK_T0) | 0)}ms — measuring stability`,
     );
-    onReadyRef.current();
   }, [actions, mixer, gl, camera, invalidate, scene]);
 
   useEffect(() => {
@@ -342,6 +360,26 @@ function Avatar({
     const g = group.current;
     if (!g) return;
 
+    if (!stability.current.open) {
+      const st = stability.current;
+      if (st.compiledAt > 0) {
+        st.samples.push(delta);
+        if (st.samples.length > 30) st.samples.shift();
+        const waited = performance.now() - st.compiledAt;
+        const avg = st.samples.reduce((a, b) => a + b, 0) / st.samples.length;
+        const worst = Math.max(...st.samples);
+        const stable =
+          st.samples.length >= 30 && avg < 0.024 && worst < 0.1;
+        if (stable || waited > 3000) {
+          st.open = true;
+          console.info(
+            `[hero-gate] open after ${waited.toFixed(0)}ms (last ${st.samples.length} frames: avg ${(avg * 1000).toFixed(1)}ms, worst ${(worst * 1000).toFixed(1)}ms${stable ? "" : " — 3s timeout, starting anyway"})`,
+          );
+          onReadyRef.current();
+        }
+      }
+    }
+
     if (anchorRef.current !== processedAnchor.current) {
       resolveFinal();
     }
@@ -357,6 +395,22 @@ function Avatar({
       const active = Math.max(0, t.t - avatar.walk.readyDelay);
       const progress = Math.min(active / t.duration, 1);
 
+      if (active > 0 && !walkPerf.current.started) {
+        walkPerf.current.started = true;
+      }
+      if (walkPerf.current.started && walkPerf.current.t <= 3) {
+        const wp = walkPerf.current;
+        wp.t += delta;
+        wp.frames += 1;
+        wp.total += delta;
+        if (delta > wp.worst) wp.worst = delta;
+        if (wp.t > 3) {
+          console.info(
+            `[hero-gate] first 3s of walk: fps ${(wp.frames / 3).toFixed(0)} (avg ${(1000 / (wp.frames / 3)).toFixed(1)}ms, worst ${(wp.worst * 1000).toFixed(1)}ms)`,
+          );
+        }
+      }
+
       g.position.set(
         p.startX + (p.endX - p.startX) * progress,
         0,
@@ -369,10 +423,6 @@ function Avatar({
           "--floor-y",
           `${(progress * 60).toFixed(1)}px`,
         );
-      }
-      if (hudDistRef.current && t.t - t.hudAt > 0.1) {
-        t.hudAt = t.t;
-        hudDistRef.current.textContent = `${(p.length * (1 - progress)).toFixed(1)} ${avatar.hud.unit}`;
       }
 
       if (progress >= 1) {
@@ -478,12 +528,25 @@ function PerfGovernor({
     total: 0,
     worst: 0,
     logged: 0,
-    lowSince: 0,
+    sawWalking: false,
+    walkAt: 0,
+    lowWindows: 0,
+    recentLows: [] as number[],
     highSince: 0,
   });
 
   useFrame((_, delta) => {
     const st = s.current;
+
+    if (document.hidden) return;
+    if (delta > 0.5) return;
+
+    if (phase === "walking" && !st.sawWalking) {
+      st.sawWalking = true;
+      st.walkAt = performance.now();
+    }
+    const warmed = st.sawWalking && performance.now() - st.walkAt > 1500;
+
     st.frames += 1;
     st.total += delta;
     if (delta > st.worst) st.worst = delta;
@@ -492,29 +555,39 @@ function PerfGovernor({
     const win = st.total - st.logged;
     const fps = st.frames / win;
     console.info(
-      `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(st.worst * 1000).toFixed(1)}ms`,
+      `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(st.worst * 1000).toFixed(1)}ms${warmed ? "" : " (warmup — decisions deferred)"}`,
     );
     debugRef.current.fps = fps;
 
     const now = performance.now();
-    if (fps < avatar.perf.lowFps) {
-      if (st.lowSince === 0) st.lowSince = now;
+    if (warmed && fps < avatar.perf.lowFps) {
+      st.lowWindows += 1;
+      st.recentLows.push(fps);
       if (
+        st.lowWindows >= 3 &&
         phase === "arrived" &&
-        dprRef.current > avatar.perf.dprMin &&
-        now - st.lowSince >= avatar.perf.lowMs
+        dprRef.current > avatar.perf.dprMin
       ) {
         dprRef.current = avatar.perf.dprMin;
         setDpr(avatar.perf.dprMin);
         debugRef.current.dpr = avatar.perf.dprMin;
         console.info(
-          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMin} (sustained <${avatar.perf.lowFps} fps after entrance)`,
+          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMin} (3 consecutive windows <${avatar.perf.lowFps} fps: ${st.recentLows.slice(-3).map((f) => f.toFixed(0)).join(", ")})`,
+        );
+        st.lowWindows = 0;
+        st.recentLows = [];
+      }
+    } else if (fps >= avatar.perf.lowFps) {
+      if (st.lowWindows > 0) {
+        console.info(
+          `[hero-dpr] low streak reset after ${st.lowWindows} window(s) — window at ${fps.toFixed(0)} fps`,
         );
       }
-    } else {
-      st.lowSince = 0;
+      st.lowWindows = 0;
+      st.recentLows = [];
     }
-    if (fps > avatar.perf.recoverFps) {
+
+    if (warmed && fps > avatar.perf.recoverFps) {
       if (st.highSince === 0) st.highSince = now;
       if (
         dprRef.current < avatar.perf.dprMax &&
@@ -524,10 +597,10 @@ function PerfGovernor({
         setDpr(avatar.perf.dprMax);
         debugRef.current.dpr = avatar.perf.dprMax;
         console.info(
-          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMax} (fps recovered)`,
+          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMax} (fps recovered: window ${fps.toFixed(0)} fps)`,
         );
       }
-    } else {
+    } else if (fps <= avatar.perf.recoverFps) {
       st.highSince = 0;
     }
 
@@ -543,7 +616,6 @@ export function AvatarScene({
   anchorRef,
   pointerRef,
   floorRef,
-  hudDistRef,
   debugRef,
   modelUrl,
   phase,
@@ -646,8 +718,7 @@ export function AvatarScene({
             anchorRef={anchorRef}
             pointerRef={pointerRef}
             floorRef={floorRef}
-            hudDistRef={hudDistRef}
-            debugRef={debugRef}
+                        debugRef={debugRef}
             phase={phase}
             isMobile={isMobile}
             reducedMotion={reducedMotion}
@@ -659,8 +730,4 @@ export function AvatarScene({
       </Suspense>
     </Canvas>
   );
-}
-
-if (typeof window !== "undefined" && !shouldUseSmallModel()) {
-  useGLTF.preload(avatar.modelPath);
 }

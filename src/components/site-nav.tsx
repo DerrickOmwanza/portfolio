@@ -66,7 +66,7 @@ export function SiteNav() {
             <FileText className="h-3.5 w-3.5" />
             resume
           </a>
-          <a href="mailto:janganyaderrick@gmail.com" className="btn-primary px-4 py-2 text-xs">
+          <a href="mailto:janganyaderrick@gmail.com" className="btn-outline px-4 py-2 text-xs">
             hire me
           </a>
         </div>
@@ -112,7 +112,7 @@ export function SiteNav() {
               </a>
               <a
                 href="mailto:janganyaderrick@gmail.com"
-                className="btn-primary flex-1 justify-center py-2.5 text-xs"
+                className="btn-outline flex-1 justify-center py-2.5 text-xs"
               >
                 hire me
               </a>

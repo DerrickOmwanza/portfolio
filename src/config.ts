@@ -1,6 +1,6 @@
 export const site = {
   name: "Derrick",
-  fullName: "Derrick Omwanza",
+  fullName: "Derrick Omwanza Atandi",
   role: "Software developer",
   location: "Kenya",
   email: "janganyaderrick@gmail.com",
@@ -10,13 +10,12 @@ export const hero = {
   eyebrow: "Software developer · Kenya",
   name: "Derrick",
   tagline: {
-    pre: "I build software that ",
-    highlight: "ships",
-    post: ".",
+    pre: "I turn ideas into ",
+    highlight: "working",
+    post: " software.",
   },
   description:
-    "I design, build and ship production systems — payments, auth, monitoring — for real clients.",
-  tags: ["React · Next.js", "Node · PostgreSQL", "Security-first"],
+    "From M-Pesa payments to secure authentication and monitoring, I build production systems that real businesses depend on.",
   buttons: {
     primary: { label: "See my work", href: "#work" },
     secondary: {
@@ -73,8 +72,8 @@ export const avatar = {
   },
   hud: {
     acquiring: "Acquiring subject…",
-    approaching: "Approaching",
-    arrived: "Arrived",
+    walkingIn: "Walking in…",
+    available: "Available for new projects",
     unit: "m",
   },
   lights: {

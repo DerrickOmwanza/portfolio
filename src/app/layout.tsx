@@ -9,22 +9,28 @@ import "./globals.css";
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-space-grotesk",
+  display: "swap",
+  adjustFontFallback: true,
 });
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
+  adjustFontFallback: true,
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
+  display: "swap",
+  adjustFontFallback: true,
 });
 
 export const metadata: Metadata = {
-  title: "Derrick Omwanza — Full-Stack Developer",
+  title: "Derrick Omwanza Atandi — Software Developer in Kenya",
   description:
-    "Full-stack developer building production systems with a security-first mindset. React, Next.js, Node.js, PostgreSQL. Based in Kenya.",
+    "From M-Pesa payments to secure authentication and monitoring, I build production systems that real businesses depend on. Software developer in Kenya.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -34,7 +40,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
-        <link rel="preload" href="/models/derrick.glb" as="fetch" />
         <Background />
         <SiteNav />
         <SmoothScroll>

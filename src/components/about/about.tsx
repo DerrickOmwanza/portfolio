@@ -113,8 +113,12 @@ export function About() {
             <Reveal delay={0.1}>
               <div className="flex flex-col gap-4 text-lg leading-relaxed text-secondary">
                 <p>
-                  I&apos;m a full-stack developer from Kenya who has taken
-                  systems from{" "}
+                  I&apos;m{" "}
+                  <span className="text-foreground">
+                    Derrick Omwanza Atandi
+                  </span>
+                  , a full-stack developer from Kenya who has taken systems
+                  from{" "}
                   <span className="text-foreground">idea to live production</span>{" "}
                   — a fabrication company&apos;s booking platform with M-Pesa
                   payments, an NGO&apos;s website, and a privacy-first finance

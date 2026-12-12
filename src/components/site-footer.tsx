@@ -1,5 +1,6 @@
 import { Mail, Phone } from "lucide-react";
 import { GithubIcon } from "@/components/icons";
+import { site } from "@/config";
 
 const YEAR = new Date().getFullYear();
 
@@ -31,8 +32,8 @@ export function SiteFooter() {
     <footer className="border-t border-line">
       <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 px-6 py-10 sm:flex-row">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-sm">
-            derrick<span className="text-accent">.</span>omwanza
+          <p className="font-display text-sm font-semibold tracking-tight">
+            {site.fullName}
           </p>
           <p className="font-mono text-xs text-muted">
             {"// security-first · privacy-by-design"}
@@ -57,7 +58,7 @@ export function SiteFooter() {
 
       <div className="border-t border-line">
         <p className="font-mono mx-auto max-w-5xl px-6 py-5 text-center text-xs text-muted sm:text-left">
-          © {YEAR} Derrick Omwanza — built with Next.js, deployed on Vercel
+          © {YEAR} {site.fullName} — built with Next.js, deployed on Vercel
         </p>
       </div>
     </footer>

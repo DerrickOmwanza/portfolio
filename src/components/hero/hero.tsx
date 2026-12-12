@@ -23,20 +23,10 @@ export function Hero() {
       const container = stageContainerRef.current;
       if (!container) return;
       const cRect = container.getBoundingClientRect();
-      const clampToStopRange = (x: number) =>
-        Math.min(
-          Math.max(
-            x,
-            cRect.left + cRect.width * avatar.walk.stopXRange[0],
-          ),
-          cRect.left + cRect.width * avatar.walk.stopXRange[1],
-        );
-
       if (window.innerWidth < 1024) {
         anchorRef.current = { x: cRect.left + cRect.width / 2, y: 0 };
         return;
       }
-
       const text = textColRef.current;
       if (!text) return;
       let widestRight = 0;
@@ -50,7 +40,13 @@ export function Hero() {
         avatar.walk.bodyFractionDesktop * cRect.height;
       const halfAvatarWidth = avatarScreenHeight * 0.14;
       anchorRef.current = {
-        x: clampToStopRange(widestRight + halfAvatarWidth),
+        x: Math.min(
+          Math.max(
+            widestRight + halfAvatarWidth,
+            cRect.left + cRect.width * avatar.walk.stopXRange[0],
+          ),
+          cRect.left + cRect.width * avatar.walk.stopXRange[1],
+        ),
         y: 0,
       };
     };
@@ -80,51 +76,34 @@ export function Hero() {
       id="top"
       className="relative flex min-h-[calc(100svh-64px)] flex-col overflow-hidden"
     >
-      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 pt-24 pb-6 sm:px-10 lg:pt-20">
-        <div ref={textColRef} className="flex flex-col gap-6 lg:w-[48%]">
-          <p className="flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.18em] text-muted">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-            </span>
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 pt-16 pb-4 sm:px-10 sm:pt-20 sm:pb-6">
+        <div ref={textColRef} className="flex flex-col lg:w-[48%]">
+          <p className="font-mono text-[13px] uppercase tracking-[0.14em] text-muted">
             {hero.eyebrow}
           </p>
 
-          <h1 className="font-display text-[clamp(44px,11vw,136px)] font-bold leading-[0.95] tracking-tighter sm:text-[clamp(60px,9.5vw,136px)]">
+          <h1 className="font-display mt-5 text-[clamp(56px,10vw,152px)] font-extrabold leading-[0.95] tracking-[-0.055em]">
             {hero.name}
           </h1>
 
-          <p className="text-xl leading-relaxed text-secondary sm:text-3xl">
+          <p className="font-display mt-4 text-[clamp(26px,3vw,42px)] font-semibold leading-[1.15]">
             {hero.tagline.pre}
-            <span className="font-medium text-accent">
-              {hero.tagline.highlight}
-            </span>
+            <span className="text-accent">{hero.tagline.highlight}</span>
             {hero.tagline.post}
           </p>
 
-          <p className="hidden max-w-lg text-lg leading-relaxed text-secondary sm:block">
+          <p className="mt-6 hidden max-w-[34rem] text-lg leading-[1.6] text-secondary sm:block">
             {hero.description}
           </p>
 
-          <div className="flex flex-wrap gap-2">
-            {hero.tags.map((tag) => (
-              <span
-                key={tag}
-                className="font-mono rounded-md border border-line px-3 py-1.5 text-xs text-secondary"
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center gap-4">
+          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-9">
             <a
               href={hero.buttons.primary.href}
-              className="btn-primary font-display text-sm"
+              className="btn-primary font-display"
             >
               {hero.buttons.primary.label}
             </a>
-            <a href={hero.buttons.secondary.href} className="btn-ghost text-sm">
+            <a href={hero.buttons.secondary.href} className="btn-ghost">
               {hero.buttons.secondary.label}
             </a>
           </div>
