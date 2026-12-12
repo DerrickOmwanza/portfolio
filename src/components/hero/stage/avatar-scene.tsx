@@ -146,6 +146,9 @@ function Avatar({
     walkWeight: 0,
   });
   const processedAnchor = useRef<ScreenAnchor>(null);
+  const resolvedRef = useRef(false);
+  const walkFrozenRef = useRef(false);
+  const pendingResolveRef = useRef(false);
   const stability = useRef({
     compiledAt: 0,
     open: false,
@@ -161,6 +164,10 @@ function Avatar({
   const poolTexture = useLightPoolTexture();
 
   const resolveFinal = useCallback(() => {
+    if (walkFrozenRef.current) {
+      pendingResolveRef.current = true;
+      return;
+    }
     const anchor = anchorRef.current;
     if (!anchor) return;
     const rect = gl.domElement.getBoundingClientRect();
@@ -235,6 +242,7 @@ function Avatar({
     debugRef.current.startXScreen = startXScreen;
     debugRef.current.stopXScreen = stopXScreen;
 
+    resolvedRef.current = true;
     processedAnchor.current = anchor;
   }, [anchorRef, isMobile, camera, gl, debugRef]);
 
@@ -388,15 +396,26 @@ function Avatar({
     const t = timeline.current;
 
     if (phase === "arrived" || t.done) {
+      if (pendingResolveRef.current) {
+        walkFrozenRef.current = false;
+        pendingResolveRef.current = false;
+        resolveFinal();
+      }
       g.position.set(p.endX, 0, p.endZ);
+      g.rotation.y = p.yaw;
+    } else if (!resolvedRef.current) {
+      g.position.set(p.startX, 0, p.startZ);
       g.rotation.y = p.yaw;
     } else {
       t.t += Math.min(delta, 0.1);
       const active = Math.max(0, t.t - avatar.walk.readyDelay);
       const progress = Math.min(active / t.duration, 1);
 
-      if (active > 0 && !walkPerf.current.started) {
-        walkPerf.current.started = true;
+      if (active > 0) {
+        walkFrozenRef.current = true;
+        if (!walkPerf.current.started) {
+          walkPerf.current.started = true;
+        }
       }
       if (walkPerf.current.started && walkPerf.current.t <= 3) {
         const wp = walkPerf.current;
@@ -427,6 +446,7 @@ function Avatar({
 
       if (progress >= 1) {
         t.done = true;
+        walkFrozenRef.current = false;
         if (blend.current.mode !== "idle") {
           blend.current.mode = "toIdle";
           blend.current.t = 0;

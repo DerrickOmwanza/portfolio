@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -11,15 +10,11 @@ import {
 } from "react";
 import { avatar } from "@/config";
 import {
+  AvatarScene,
   renderCounts,
   shouldUseSmallModel,
   type DebugInfo,
 } from "./avatar-scene";
-
-const AvatarScene = dynamic(
-  () => import("./avatar-scene").then((mod) => mod.AvatarScene),
-  { ssr: false, loading: () => null },
-);
 
 let playedThisDocument = false;
 
@@ -32,6 +27,78 @@ const DEBUG_PARAM =
   typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).has("debug")
     : false;
+
+function detectWebGL(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+function detectLowPower(): boolean {
+  const cores = navigator.hardwareConcurrency ?? 8;
+  const memory = (navigator as Navigator & { deviceMemory?: number })
+    .deviceMemory;
+  return cores <= 2 || (memory !== undefined && memory <= 4);
+}
+
+const posterDevice =
+  typeof window !== "undefined" &&
+  (!detectWebGL() || detectLowPower());
+
+const modelFetch = (() => {
+  const state = { url: null as string | null, pct: 0 };
+  const listeners = new Set<(pct: number) => void>();
+  if (posterDevice) {
+    return { state, listeners };
+  }
+  const path = shouldUseSmallModel()
+    ? avatar.modelPathMobile
+    : avatar.modelPath;
+  console.info(`[hero-timing] model fetch started: ${path}`);
+  const fetchStartedAt = performance.now();
+  (async () => {
+    try {
+      const res = await fetch(path);
+      if (!res.body) {
+        state.url = path;
+        state.pct = 100;
+        listeners.forEach((l) => l(100));
+        return;
+      }
+      const total = Number(res.headers.get("content-length") ?? 0);
+      const reader = res.body.getReader();
+      const chunks: BlobPart[] = [];
+      let received = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        chunks.push(value);
+        received += value.length;
+        const pct =
+          total > 0
+            ? Math.min(100, Math.round((received / total) * 100))
+            : Math.min(99, Math.round(received / 131072));
+        state.pct = pct;
+        listeners.forEach((l) => l(pct));
+      }
+      state.url = URL.createObjectURL(new Blob(chunks));
+      state.pct = 100;
+      listeners.forEach((l) => l(100));
+      console.info(
+        `[hero-timing] model fetch complete: ${path} (${received.toLocaleString()} bytes in ${(performance.now() - fetchStartedAt).toFixed(0)}ms)`,
+      );
+    } catch {
+      state.url = path;
+      state.pct = 100;
+      listeners.forEach((l) => l(100));
+      console.warn(`[hero-timing] model fetch failed — falling back to direct load: ${path}`);
+    }
+  })();
+  return { state, listeners };
+})();
 
 type Phase = "boot" | "walking" | "arrived";
 
@@ -52,9 +119,8 @@ export function HeroStage({
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    const poster = !detectWebGL() || detectLowPower();
     const smallFile = shouldUseSmallModel();
-    return { reducedMotion, poster, smallFile };
+    return { reducedMotion, poster: posterDevice, smallFile };
   });
 
   const skipEntrance =
@@ -66,8 +132,10 @@ export function HeroStage({
   const [sceneReady, setSceneReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
   const [inView60, setInView60] = useState(false);
-  const [modelUrl, setModelUrl] = useState<string | null>(null);
-  const [loadPct, setLoadPct] = useState(0);
+  const [modelUrl, setModelUrl] = useState<string | null>(
+    () => modelFetch.state.url,
+  );
+  const [loadPct, setLoadPct] = useState(() => modelFetch.state.pct);
   const [renderKey, setRenderKey] = useState(0);
 
   const floorRef = useRef<HTMLDivElement>(null);
@@ -126,48 +194,26 @@ export function HeroStage({
   useEffect(() => {
     if (boot.poster) return;
     let cancelled = false;
-    const path = boot.smallFile ? avatar.modelPathMobile : avatar.modelPath;
-    (async () => {
-      try {
-        const res = await fetch(path);
-        if (!res.body) {
-          if (!cancelled) {
-            setModelUrl(path);
-            setLoadPct(100);
-          }
-          return;
-        }
-        const total = Number(res.headers.get("content-length") ?? 0);
-        const reader = res.body.getReader();
-        const chunks: BlobPart[] = [];
-        let received = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done || !value) break;
-          chunks.push(value);
-          received += value.length;
-          const pct =
-            total > 0
-              ? Math.min(100, Math.round((received / total) * 100))
-              : Math.min(99, Math.round(received / 131072));
-          if (!cancelled) {
-            setLoadPct((prev) => (pct - prev >= 2 || pct >= 100 ? pct : prev));
-          }
-        }
-        if (cancelled) return;
-        setModelUrl(URL.createObjectURL(new Blob(chunks)));
-        setLoadPct(100);
-      } catch {
-        if (!cancelled) {
-          setModelUrl(path);
-          setLoadPct(100);
-        }
+    const onPct = (pct: number) => {
+      if (cancelled) return;
+      setLoadPct((prev) => (pct - prev >= 2 || pct >= 100 ? pct : prev));
+      if (modelFetch.state.url) {
+        setModelUrl(modelFetch.state.url);
       }
-    })();
+    };
+    modelFetch.listeners.add(onPct);
+    if (modelFetch.state.url && modelFetch.state.pct >= 100) {
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setLoadPct(100);
+        setModelUrl(modelFetch.state.url);
+      });
+    }
     return () => {
       cancelled = true;
+      modelFetch.listeners.delete(onPct);
     };
-  }, [boot.poster, boot.smallFile]);
+  }, [boot.poster]);
 
   useEffect(() => {
     if (skipEntrance) {
@@ -284,7 +330,11 @@ export function HeroStage({
         />
 
         {!boot.poster && (
-          <div className="absolute inset-0">
+          <div
+            className={`absolute inset-0 transition-opacity duration-300 ${
+              sceneReady ? "opacity-100" : "opacity-0"
+            }`}
+          >
             <AvatarScene
               key={renderKey}
               anchorRef={anchorRef}
@@ -350,22 +400,6 @@ export function HeroStage({
       </div>
     </div>
   );
-}
-
-function detectWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
-function detectLowPower(): boolean {
-  const cores = navigator.hardwareConcurrency ?? 8;
-  const memory = (navigator as Navigator & { deviceMemory?: number })
-    .deviceMemory;
-  return cores <= 2 || (memory !== undefined && memory <= 4);
 }
 
 function useStageActive(ref: RefObject<HTMLElement | null>): boolean {
