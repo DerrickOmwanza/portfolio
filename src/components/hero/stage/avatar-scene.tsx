@@ -55,12 +55,9 @@ const CHUNK_T0 = performance.now();
 export function shouldUseSmallModel(): boolean {
   if (typeof window === "undefined") return false;
   const conn = (navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
+    connection?: { saveData?: boolean };
   }).connection;
   if (conn?.saveData) return true;
-  if (conn?.effectiveType && avatar.slowTypes.includes(conn.effectiveType)) {
-    return true;
-  }
   return window.innerWidth < avatar.smallFileMaxWidth;
 }
 
@@ -447,6 +444,13 @@ function Avatar({
       if (progress >= 1) {
         t.done = true;
         walkFrozenRef.current = false;
+        const wp = walkPerf.current;
+        if (wp.started) {
+          const avgFps = wp.t > 0 ? wp.frames / wp.t : 0;
+          console.info(
+            `[hero-gate] walk summary: ${wp.t.toFixed(1)}s at ${avgFps.toFixed(0)} fps (avg frame ${(1000 / Math.max(avgFps, 1)).toFixed(1)}ms, worst ${(wp.worst * 1000).toFixed(1)}ms)`,
+          );
+        }
         if (blend.current.mode !== "idle") {
           blend.current.mode = "toIdle";
           blend.current.t = 0;

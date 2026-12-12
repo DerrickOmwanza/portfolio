@@ -47,7 +47,6 @@ export const avatar = {
   modelPath: "/models/derrick.glb",
   modelPathMobile: "/models/derrick.mobile.glb",
   smallFileMaxWidth: 768,
-  slowTypes: ["slow-2g", "2g", "3g"],
   clips: { walk: "Walk", idle: "Idle" },
   targetHeight: 1.85,
   camera: {

@@ -156,11 +156,13 @@ export function HeroStage({
     );
   }, [boot.smallFile]);
 
+  const entranceVisible = !isMobile || inView60;
+
   const phase: Phase = arrived
     ? "arrived"
     : skipEntrance && sceneReady
       ? "arrived"
-      : sceneReady && fontsReady && inView60 && modelUrl
+      : sceneReady && fontsReady && entranceVisible && modelUrl
         ? "walking"
         : "boot";
 
