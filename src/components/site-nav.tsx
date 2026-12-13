@@ -34,19 +34,23 @@ export function SiteNav() {
       };
 
   return (
-    <motion.header {...motionProps} className="fixed inset-x-0 top-4 z-50 px-4">
+    <motion.header
+      {...motionProps}
+      className="fixed inset-x-0 top-4 z-50 px-4 md:top-0 md:px-0"
+    >
       <nav
-        className={`mx-auto flex max-w-3xl items-center justify-between rounded-full border border-line bg-background/85 py-2.5 pl-5 pr-2.5 backdrop-blur-md transition-shadow duration-300 ${
+        className={`mx-auto flex max-w-3xl items-center justify-between rounded-full border border-line bg-background/85 py-2.5 pl-5 pr-2.5 backdrop-blur-md transition-shadow duration-300 md:h-16 md:max-w-none md:rounded-none md:border-x-0 md:border-t-0 md:px-8 md:py-0 ${
           scrolled ? "shadow-[0_8px_40px_-12px_rgba(0,0,0,0.8)]" : ""
         }`}
         aria-label="Main navigation"
       >
         <Link
           href="/"
-          className="font-mono text-sm font-medium tracking-tight"
+          aria-label="Derrick Omwanza Atandi — home"
+          className="font-display text-lg font-bold tracking-tight"
           onClick={() => setOpen(false)}
         >
-          derrick<span className="text-accent">.</span>omwanza
+          DO<span className="text-accent">.</span>
         </Link>
 
         <div className="hidden items-center gap-6 md:flex">
