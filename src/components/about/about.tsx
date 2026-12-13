@@ -1,3 +1,4 @@
+import React from "react";
 import { Compass, Rocket, ShieldCheck } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { SectionHeader } from "@/components/section-header";
@@ -27,13 +28,22 @@ const PROFILE = [
   { key: "Approach", value: "Independent · detail-oriented" },
 ];
 
-const STATS = [
-  { value: "02", label: "live client systems" },
-  { value: "08", label: "OPSWAT security certifications" },
-  { value: "1,200+", label: "automated tests written" },
+// background palette for each card position (0=first,1=second,2=third)
+const CARD_BG = [
+  "#0f172a", // deep navy – card 1
+  "#1e293b", // midnight blue – card 2
+  "#334155", // slate – card 3
 ];
+const CARD_TEXT = ["#f8fafc", "#e2e8f0", "#cbd5e1"]; // text colours
 
 export function About() {
+  const [cardOrder, setCardOrder] = React.useState([0, 1, 2]);
+
+  const rotateToBack = () => {
+    const [top, second, third] = cardOrder;
+    setCardOrder([second, third, top]);
+  };
+
   return (
     <section id="about" className="scroll-mt-24 px-6 py-28 sm:px-12">
       <div className="mx-auto flex max-w-6xl flex-col gap-16">
@@ -69,24 +79,6 @@ export function About() {
                 </p>
               </div>
             </Reveal>
-
-            <div className="mt-10 border-t border-line">
-              {PRINCIPLES.map((principle, index) => (
-                <Reveal key={principle.title} delay={0.08 + index * 0.06}>
-                  <div className="flex gap-4 border-b border-line py-5">
-                    <principle.icon className="mt-1 h-5 w-5 shrink-0 text-accent" />
-                    <div>
-                      <h3 className="font-display text-lg font-semibold">
-                        {principle.title}
-                      </h3>
-                      <p className="mt-1.5 leading-relaxed text-secondary">
-                        {principle.body}
-                      </p>
-                    </div>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
           </div>
 
           <Reveal delay={0.12} className="lg:col-span-5">
@@ -128,22 +120,39 @@ export function About() {
         </div>
 
         <Reveal>
-          <div className="grid grid-cols-1 border-y border-line sm:grid-cols-3">
-            {STATS.map((stat, index) => (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+            {cardOrder.map((idx, i) => (
               <div
-                key={stat.label}
-                className={`px-2 py-7 sm:px-8 ${
-                  index < STATS.length - 1
-                    ? "border-b border-line sm:border-b-0 sm:border-r"
-                    : ""
+                key={idx}
+                className={`card flex h-full flex-col rounded-xl overflow-hidden ${
+                  i === 0 ? "z-10 transition-z" : ""
                 }`}
+                style={{
+                  background: CARD_BG[idx],
+                  color: CARD_TEXT[idx],
+                }}
               >
-                <p className="font-display text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-                  {stat.value}
-                </p>
-                <p className="font-mono mt-2 text-xs uppercase tracking-[0.12em] text-muted">
-                  {stat.label}
-                </p>
+                <div className="p-6 flex-1 flex flex-col gap-4">
+                  <h3 className="font-display text-lg font-semibold">{PRINCIPLES[idx].title}</h3>
+                  <p className="text-sm leading-relaxed">{PRINCIPLES[idx].body}</p>
+                  <div>
+                    {/* placeholder for AI‑generated image – replace src with your generated asset */}
+                    <div
+                      className="card-image h-24 w-full rounded-t-xl bg-center bg-cover"
+                      style={{
+                        backgroundImage: `url("/placeholder-${idx + 1}.svg")`,
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                      }}
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={() => rotateToBack()}
+                  className="absolute top-0 right-0 mt-2 mr-2 rounded-full bg-white/[0.2] p-1 text-muted hover:text-foreground transition-colors"
+                >
+                  ⋮
+                </button>
               </div>
             ))}
           </div>

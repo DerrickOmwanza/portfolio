@@ -19,7 +19,7 @@ export function SectionHeader({
         <p className="section-label">
           {index} <span className="text-muted">{"//"}</span> {label}
         </p>
-        <h2 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+        <h2 className="font-display text-5xl font-bold tracking-tight sm:text-6xl lg:text-7xl">
           {title}
         </h2>
         {description && (
