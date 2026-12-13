@@ -70,7 +70,7 @@ export const avatar = {
     initialBlend: 0.3,
     finalBlend: 0.4,
     bodyFractionLandscape: 0.65,
-    bodyFractionPortrait: 0.56,
+    bodyFractionPortrait: 0.53,
     stopXLandscape: 0.3,
     stopXPortrait: 0.5,
     feetRatioLandscape: 0.88,

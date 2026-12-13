@@ -24,7 +24,7 @@ Constants live in `src/config.ts` under `sceneOne`, `hero`, and `avatar`.
 | `avatar.walk.portraitLookAtY` | `0.55` | Portrait aim height; places feet near the lower third |
 | `avatar.targetHeight` | `1.85` | Physical height after GLB bbox normalization |
 | `avatar.walk.bodyFractionLandscape` | `0.65` | Avatar height as fraction of Scene 1 on aspect ratios ≥1 |
-| `avatar.walk.bodyFractionPortrait` | `0.56` | Avatar height on aspect ratios <1 |
+| `avatar.walk.bodyFractionPortrait` | `0.53` | Avatar height on aspect ratios <1; keeps the head clear of the nav on short phones |
 | `avatar.walk.stopXLandscape` | `0.30` | Stop position as a fraction of canvas width (left-center) |
 | `avatar.walk.stopXPortrait` | `0.50` | Centered stop position |
 | `avatar.walk.feetRatioLandscape` | `0.88` | Intended feet position guide |
