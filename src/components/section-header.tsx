@@ -5,6 +5,7 @@ type SectionHeaderProps = {
   label: string;
   title: string;
   description?: string;
+  titleClassName?: string;
 };
 
 export function SectionHeader({
@@ -12,6 +13,7 @@ export function SectionHeader({
   label,
   title,
   description,
+  titleClassName = "text-4xl sm:text-5xl",
 }: SectionHeaderProps) {
   return (
     <Reveal>
@@ -19,7 +21,7 @@ export function SectionHeader({
         <p className="section-label">
           {index} <span className="text-muted">{"//"}</span> {label}
         </p>
-        <h2 className="font-display text-5xl font-bold tracking-tight sm:text-6xl lg:text-7xl">
+        <h2 className={`font-display font-bold tracking-tight ${titleClassName}`}>
           {title}
         </h2>
         {description && (
