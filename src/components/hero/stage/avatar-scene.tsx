@@ -19,8 +19,6 @@ import {
 import * as THREE from "three";
 import { avatar } from "@/config";
 
-export type ScreenAnchor = { x: number; y: number } | null;
-
 export type DebugInfo = {
   dpr?: number;
   fps?: number;
@@ -34,13 +32,11 @@ export type DebugInfo = {
 };
 
 type SceneProps = {
-  anchorRef: React.RefObject<ScreenAnchor>;
   pointerRef: React.RefObject<{ x: number; y: number }>;
   floorRef: React.RefObject<HTMLDivElement | null>;
   debugRef: React.RefObject<DebugInfo>;
   modelUrl: string | null;
   phase: "boot" | "walking" | "arrived";
-  isMobile: boolean;
   reducedMotion: boolean;
   touchDevice: boolean;
   active: boolean;
@@ -51,6 +47,11 @@ type SceneProps = {
 export const renderCounts = { scene: 0, stage: 0 };
 
 const CHUNK_T0 = performance.now();
+const RAYCASTER = new THREE.Raycaster();
+const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const HIT = new THREE.Vector3();
+const PROJ = new THREE.Vector3();
+const NDC = new THREE.Vector2();
 
 export function shouldUseSmallModel(): boolean {
   if (typeof window === "undefined") return false;
@@ -61,11 +62,15 @@ export function shouldUseSmallModel(): boolean {
   return window.innerWidth < avatar.smallFileMaxWidth;
 }
 
-const RAYCASTER = new THREE.Raycaster();
-const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const HIT = new THREE.Vector3();
-const PROJ = new THREE.Vector3();
-const NDC = new THREE.Vector2();
+function approachProfile(p: number, duration: number): number {
+  if (p >= 1) return 1;
+  const tail = Math.min(0.5 / duration, 0.25);
+  const linearEnd = 1 - tail;
+  const velocity = 1 / (1 - tail / 2);
+  if (p <= linearEnd) return velocity * p;
+  const t = p - linearEnd;
+  return velocity * linearEnd + velocity * (t - (t * t) / (2 * tail));
+}
 
 function measureScene(scene: THREE.Object3D) {
   const box = new THREE.Box3().setFromObject(scene);
@@ -95,155 +100,131 @@ function useLightPoolTexture() {
 }
 
 function Rig() {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
 
   useEffect(() => {
+    const portrait = size.width / size.height < 1;
     camera.position.set(...avatar.camera.position);
-    camera.lookAt(0, avatar.camera.lookAtY, 0);
+    camera.lookAt(
+      0,
+      portrait ? avatar.walk.portraitLookAtY : avatar.camera.lookAtY,
+      0,
+    );
+    camera.updateMatrixWorld();
     console.info(
       `[hero-timing] 3D chunk ready at ${((performance.now() - CHUNK_T0) | 0)}ms`,
     );
-  }, [camera]);
+  }, [camera, size.width, size.height]);
 
   return null;
 }
 
 function Avatar({
   modelUrl,
-  anchorRef,
   pointerRef,
   floorRef,
   debugRef,
   phase,
-  isMobile,
   reducedMotion,
   touchDevice,
   onReady,
   onArrived,
-}: Omit<SceneProps, "modelUrl" | "active"> & {
-  modelUrl: string;
-}) {
+}: Omit<SceneProps, "modelUrl" | "active"> & { modelUrl: string }) {
   const group = useRef<THREE.Group>(null);
   const walkRef = useRef<THREE.AnimationAction | null>(null);
   const idleRef = useRef<THREE.AnimationAction | null>(null);
   const headBoneRef = useRef<THREE.Bone | null>(null);
   const onReadyRef = useRef(onReady);
   const path = useRef({
-    startX: 2.6,
-    startZ: 0.6,
-    endX: 0.7,
-    endZ: 0.1,
-    length: 2,
-    yaw: -1.2,
+    startX: 0,
+    startZ: -7,
+    endX: 0,
+    endZ: 1,
+    length: 8,
+    yaw: 0,
   });
-  const timeline = useRef({ t: 0, duration: 3.6, done: false, hudAt: 0 });
+  const timeline = useRef({ t: 0, duration: 6, done: false });
   const blend = useRef({
     mode: "idle" as "idle" | "toWalk" | "walking" | "toIdle",
     t: 0,
     walkWeight: 0,
   });
-  const processedAnchor = useRef<ScreenAnchor>(null);
-  const resolvedRef = useRef(false);
-  const walkFrozenRef = useRef(false);
-  const pendingResolveRef = useRef(false);
   const stability = useRef({
     compiledAt: 0,
-    openedAt: 0,
     open: false,
     samples: [] as number[],
   });
-  const walkPerf = useRef({ started: false, t: 0, frames: 0, total: 0, worst: 0 });
+  const walkPerf = useRef({ started: false, t: 0, frames: 0, worst: 0 });
   const { scene, animations } = useGLTF(modelUrl, false, true);
   const { actions, mixer } = useAnimations(animations, group);
   const { camera, gl, invalidate } = useThree();
 
   const fit = useMemo(() => measureScene(scene), [scene]);
-
   const poolTexture = useLightPoolTexture();
 
-  const resolveFinal = useCallback(
-    (override?: ScreenAnchor) => {
-    if (walkFrozenRef.current) {
-      pendingResolveRef.current = true;
+  const resolveFinal = useCallback(() => {
+    if (timeline.current.t > avatar.walk.readyDelay && !timeline.current.done) {
       return;
     }
-    const anchor = override ?? anchorRef.current;
-    if (!anchor) return;
     const rect = gl.domElement.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
+    const portrait = rect.width / rect.height < 1;
     const fovRad = THREE.MathUtils.degToRad(avatar.camera.fov);
-    const fraction = isMobile
-      ? avatar.walk.bodyFractionMobile
-      : avatar.walk.bodyFractionDesktop;
+    const fraction = portrait
+      ? avatar.walk.bodyFractionPortrait
+      : avatar.walk.bodyFractionLandscape;
     const distance = avatar.targetHeight / (fraction * 2 * Math.tan(fovRad / 2));
     const endZ = THREE.MathUtils.clamp(
       avatar.camera.position[2] - distance,
       avatar.walk.finalZClamp[0],
       avatar.walk.finalZClamp[1],
     );
-    const startZ = endZ - avatar.walk.depthChange;
+    const startZ = endZ - avatar.walk.approachDepth;
+    const stopFraction = portrait
+      ? avatar.walk.stopXPortrait
+      : avatar.walk.stopXLandscape;
 
-    const feetYFor = (z: number) => {
-      PROJ.set(0, 0, z).project(camera);
-      return rect.top + (1 - (PROJ.y + 1) / 2) * rect.height;
-    };
-
-    const raycastX = (screenX: number, screenY: number) => {
-      NDC.set(
-        ((screenX - rect.left) / rect.width) * 2 - 1,
-        -((screenY - rect.top) / rect.height) * 2 + 1,
+    PROJ.set(0, 0, endZ).project(camera);
+    const feetNdcY = PROJ.y;
+    NDC.set(stopFraction * 2 - 1, feetNdcY);
+    RAYCASTER.setFromCamera(NDC, camera);
+    let endX = 0;
+    if (RAYCASTER.ray.intersectPlane(FLOOR_PLANE, HIT)) {
+      endX = THREE.MathUtils.clamp(
+        HIT.x,
+        avatar.walk.finalXClamp[0],
+        avatar.walk.finalXClamp[1],
       );
-      RAYCASTER.setFromCamera(NDC, camera);
-      if (RAYCASTER.ray.intersectPlane(FLOOR_PLANE, HIT)) {
-        return THREE.MathUtils.clamp(
-          HIT.x,
-          avatar.walk.finalXClamp[0],
-          avatar.walk.finalXClamp[1],
-        );
-      }
-      return 0;
-    };
+    }
 
-    const feetY = feetYFor(endZ);
-    const endX = raycastX(anchor.x, feetY);
-    const startX = raycastX(
-      rect.left + rect.width * avatar.walk.startScreenXFraction,
-      feetYFor(startZ),
-    );
-    const length = Math.hypot(endX - startX, endZ - startZ);
+    const length = Math.abs(endZ - startZ);
     const duration = length / avatar.walk.speed;
-    const yaw =
-      Math.atan2(endX - startX, endZ - startZ) +
-      avatar.walk.facingTowardCamera;
+    const yaw = portrait ? 0 : avatar.walk.bodyTurn;
+    path.current = {
+      startX: endX,
+      startZ,
+      endX,
+      endZ,
+      length,
+      yaw,
+    };
+    timeline.current.duration = duration;
+
+    const walk = walkRef.current;
+    if (walk) walk.timeScale = avatar.walk.speed / avatar.walk.strideSpeed;
 
     PROJ.set(endX, avatar.targetHeight, endZ).project(camera);
     const headY = rect.top + (1 - (PROJ.y + 1) / 2) * rect.height;
     PROJ.set(endX, 0, endZ).project(camera);
-    const avatarXScreen = ((PROJ.x + 1) / 2) * 100;
-    PROJ.set(startX, 0, startZ).project(camera);
-    const startXScreen = ((PROJ.x + 1) / 2) * 100;
-    const stopXScreen = avatarXScreen;
-
-    path.current = { startX, startZ, endX, endZ, length, yaw };
-    timeline.current.duration = duration;
-    timeline.current.done = false;
-
-    const walk = walkRef.current;
-    if (walk) {
-      walk.timeScale = avatar.walk.speed / avatar.walk.strideSpeed;
-    }
-
+    const feetY = rect.top + (1 - (PROJ.y + 1) / 2) * rect.height;
     debugRef.current.avatarPxH = Math.max(feetY - headY, 0);
     debugRef.current.avatarX = endX;
-    debugRef.current.startX = startX;
+    debugRef.current.startX = endX;
     debugRef.current.stopX = endX;
-    debugRef.current.avatarXScreen = avatarXScreen;
-    debugRef.current.startXScreen = startXScreen;
-    debugRef.current.stopXScreen = stopXScreen;
-
-    resolvedRef.current = true;
-    processedAnchor.current = anchor ?? null;
-  }, [anchorRef, isMobile, camera, gl, debugRef]);
+    debugRef.current.avatarXScreen = stopFraction * 100;
+    debugRef.current.startXScreen = stopFraction * 100;
+    debugRef.current.stopXScreen = stopFraction * 100;
+  }, [camera, gl, debugRef]);
 
   useEffect(() => {
     const el = gl.domElement.parentElement ?? gl.domElement;
@@ -262,13 +243,12 @@ function Avatar({
       }
     });
     console.info(
-      `[avatar] height ${fit.measuredHeight.toFixed(2)}m (feet y=${fit.minY.toFixed(3)}) scale ${fit.scale.toFixed(3)} | clips: [${clipNames.join(", ")}] | morphs: ${morphs.length ? morphs.join(", ") : "none — blink disabled"} | GLB parsed at ${((performance.now() - CHUNK_T0) | 0)}ms`,
+      `[avatar] height ${fit.measuredHeight.toFixed(2)}m | scale ${fit.scale.toFixed(3)} | clips: [${clipNames.join(", ")}] | morphs: ${morphs.length ? morphs.join(", ") : "none"} | GLB parsed at ${((performance.now() - CHUNK_T0) | 0)}ms`,
     );
   }, [scene, animations, fit]);
 
   useEffect(() => {
     const maxAniso = gl.capabilities.getMaxAnisotropy();
-    const report: string[] = [];
     scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -290,17 +270,12 @@ function Avatar({
           const tex = value as THREE.Texture;
           if (tex && tex.isTexture) {
             tex.anisotropy = maxAniso;
+            gl.initTexture(tex);
           }
         }
-        if (/body|skin/i.test(m.name)) {
-          m.roughness = 0.65;
-        }
-        report.push(
-          `${mesh.name} :: ${m.name} :: transparent=${m.transparent} depthWrite=${m.depthWrite} roughness=${m.roughness.toFixed(2)}`,
-        );
+        if (/body|skin/i.test(m.name)) m.roughness = 0.65;
       }
     });
-    console.info(`[avatar] materials:\n${report.join("\n")}`);
   }, [scene, gl]);
 
   useEffect(() => {
@@ -320,30 +295,12 @@ function Avatar({
     if (!idle) console.warn(`[avatar] missing idle clip "${avatar.clips.idle}"`);
     mixer.update(0);
 
-    let uploaded = 0;
-    scene.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mat of mats) {
-        const m = mat as THREE.MeshStandardMaterial;
-        if (!m) continue;
-        for (const value of Object.values(m)) {
-          const tex = value as THREE.Texture;
-          if (tex && tex.isTexture) {
-            gl.initTexture(tex);
-            uploaded += 1;
-          }
-        }
-      }
-    });
-
     const parentScene = (group.current?.parent as THREE.Object3D) ?? scene;
     gl.compile(parentScene, camera);
     invalidate();
     stability.current.compiledAt = performance.now();
     console.info(
-      `[hero-timing] shaders compiled + ${uploaded} textures uploaded at ${((performance.now() - CHUNK_T0) | 0)}ms — measuring stability`,
+      `[hero-timing] shaders compiled + textures uploaded at ${((performance.now() - CHUNK_T0) | 0)}ms — measuring stability`,
     );
   }, [actions, mixer, gl, camera, invalidate, scene]);
 
@@ -367,46 +324,20 @@ function Avatar({
     const g = group.current;
     if (!g) return;
 
-    if (!stability.current.open) {
+    if (!stability.current.open && stability.current.compiledAt > 0) {
       const st = stability.current;
-      if (st.compiledAt > 0) {
-        st.samples.push(delta);
-        if (st.samples.length > 30) st.samples.shift();
-        const waited = performance.now() - st.compiledAt;
-        const avg = st.samples.reduce((a, b) => a + b, 0) / st.samples.length;
-        const worst = Math.max(...st.samples);
-        const stable =
-          st.samples.length >= 30 && avg < 0.024 && worst < 0.1;
-        if (stable || waited > 3000) {
-          st.open = true;
-          st.openedAt = performance.now();
-          console.info(
-            `[hero-gate] open after ${waited.toFixed(0)}ms (last ${st.samples.length} frames: avg ${(avg * 1000).toFixed(1)}ms, worst ${(worst * 1000).toFixed(1)}ms${stable ? "" : " — 3s timeout, starting anyway"})`,
-          );
-          onReadyRef.current();
-        }
-      }
-    }
-
-    if (anchorRef.current !== processedAnchor.current) {
-      resolveFinal();
-    }
-
-    if (
-      phase === "walking" &&
-      !resolvedRef.current &&
-      stability.current.openedAt > 0 &&
-      performance.now() - stability.current.openedAt > 1200
-    ) {
-      const rect = gl.domElement.getBoundingClientRect();
-      if (rect.width > 0) {
+      st.samples.push(delta);
+      if (st.samples.length > 30) st.samples.shift();
+      const waited = performance.now() - st.compiledAt;
+      const avg = st.samples.reduce((a, b) => a + b, 0) / st.samples.length;
+      const worst = Math.max(...st.samples);
+      const stable = st.samples.length >= 30 && avg < 0.024 && worst < 0.1;
+      if (stable || waited > 3000) {
+        st.open = true;
         console.info(
-          `[hero] anchor unresolved 1.2s after gate — walking with stage-fraction fallback`,
+          `[hero-gate] open after ${waited.toFixed(0)}ms (avg ${(avg * 1000).toFixed(1)}ms, worst ${(worst * 1000).toFixed(1)}ms${stable ? "" : " — 3s timeout"})`,
         );
-        resolveFinal({
-          x: rect.left + rect.width * (isMobile ? 0.5 : 0.64),
-          y: 0,
-        });
+        onReadyRef.current();
       }
     }
 
@@ -414,39 +345,13 @@ function Avatar({
     const t = timeline.current;
 
     if (phase === "arrived" || t.done) {
-      if (pendingResolveRef.current) {
-        walkFrozenRef.current = false;
-        pendingResolveRef.current = false;
-        resolveFinal();
-      }
       g.position.set(p.endX, 0, p.endZ);
       g.rotation.y = p.yaw;
-    } else if (!resolvedRef.current) {
-      g.position.set(p.startX, 0, p.startZ);
-      g.rotation.y = p.yaw;
-    } else {
+    } else if (phase === "walking") {
       t.t += Math.min(delta, 0.1);
       const active = Math.max(0, t.t - avatar.walk.readyDelay);
-      const progress = Math.min(active / t.duration, 1);
-
-      if (active > 0) {
-        walkFrozenRef.current = true;
-        if (!walkPerf.current.started) {
-          walkPerf.current.started = true;
-        }
-      }
-      if (walkPerf.current.started && walkPerf.current.t <= 3) {
-        const wp = walkPerf.current;
-        wp.t += delta;
-        wp.frames += 1;
-        wp.total += delta;
-        if (delta > wp.worst) wp.worst = delta;
-        if (wp.t > 3) {
-          console.info(
-            `[hero-gate] first 3s of walk: fps ${(wp.frames / 3).toFixed(0)} (avg ${(1000 / (wp.frames / 3)).toFixed(1)}ms, worst ${(wp.worst * 1000).toFixed(1)}ms)`,
-          );
-        }
-      }
+      const raw = Math.min(active / t.duration, 1);
+      const progress = approachProfile(raw, t.duration);
 
       g.position.set(
         p.startX + (p.endX - p.startX) * progress,
@@ -458,18 +363,25 @@ function Avatar({
       if (floorRef.current) {
         floorRef.current.style.setProperty(
           "--floor-y",
-          `${(progress * 60).toFixed(1)}px`,
+          `${(raw * 60).toFixed(1)}px`,
         );
       }
 
-      if (progress >= 1) {
+      if (active > 0 && !walkPerf.current.started) {
+        walkPerf.current.started = true;
+      }
+      if (walkPerf.current.started) {
+        walkPerf.current.t += delta;
+        walkPerf.current.frames += 1;
+        if (delta > walkPerf.current.worst) walkPerf.current.worst = delta;
+      }
+
+      if (raw >= 1) {
         t.done = true;
-        walkFrozenRef.current = false;
         const wp = walkPerf.current;
         if (wp.started) {
-          const avgFps = wp.t > 0 ? wp.frames / wp.t : 0;
           console.info(
-            `[hero-gate] walk summary: ${wp.t.toFixed(1)}s at ${avgFps.toFixed(0)} fps (avg frame ${(1000 / Math.max(avgFps, 1)).toFixed(1)}ms, worst ${(wp.worst * 1000).toFixed(1)}ms)`,
+            `[hero-gate] walk summary: ${wp.t.toFixed(1)}s at ${(wp.frames / Math.max(wp.t, 0.001)).toFixed(0)} fps (worst ${(wp.worst * 1000).toFixed(1)}ms)`,
           );
         }
         if (blend.current.mode !== "idle") {
@@ -478,6 +390,9 @@ function Avatar({
         }
         onArrived();
       }
+    } else {
+      g.position.set(p.startX, 0, p.startZ);
+      g.rotation.y = p.yaw;
     }
 
     const b = blend.current;
@@ -502,27 +417,25 @@ function Avatar({
     }
 
     const headBone = headBoneRef.current;
-    if (headBone && !reducedMotion && !touchDevice) {
+    if (headBone && phase === "arrived" && !reducedMotion && !touchDevice) {
       const pointer = pointerRef.current ?? { x: 0, y: 0 };
-      const targetYaw = THREE.MathUtils.clamp(
-        pointer.x * avatar.headFollow.maxYaw,
-        -avatar.headFollow.maxYaw,
-        avatar.headFollow.maxYaw,
-      );
-      const targetPitch = THREE.MathUtils.clamp(
-        pointer.y * avatar.headFollow.maxPitch,
-        -avatar.headFollow.maxPitch,
-        avatar.headFollow.maxPitch,
-      );
       headBone.rotation.y = THREE.MathUtils.damp(
         headBone.rotation.y,
-        targetYaw,
+        THREE.MathUtils.clamp(
+          pointer.x * avatar.headFollow.maxYaw,
+          -avatar.headFollow.maxYaw,
+          avatar.headFollow.maxYaw,
+        ),
         avatar.headFollow.damp,
         delta,
       );
       headBone.rotation.x = THREE.MathUtils.damp(
         headBone.rotation.x,
-        targetPitch,
+        THREE.MathUtils.clamp(
+          pointer.y * avatar.headFollow.maxPitch,
+          -avatar.headFollow.maxPitch,
+          avatar.headFollow.maxPitch,
+        ),
         avatar.headFollow.damp,
         delta,
       );
@@ -582,68 +495,49 @@ function PerfGovernor({
 
   useFrame((_, delta) => {
     const st = s.current;
-
-    if (document.hidden) return;
-    if (delta > 0.5) return;
-
+    if (document.hidden || delta > 0.5) return;
     if (phase === "walking" && !st.sawWalking) {
       st.sawWalking = true;
       st.walkAt = performance.now();
     }
     const warmed = st.sawWalking && performance.now() - st.walkAt > 1500;
-
     st.frames += 1;
     st.total += delta;
     if (delta > st.worst) st.worst = delta;
     if (st.total - st.logged < 2) return;
 
-    const win = st.total - st.logged;
-    const fps = st.frames / win;
-    console.info(
-      `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(st.worst * 1000).toFixed(1)}ms${warmed ? "" : " (warmup — decisions deferred)"}`,
-    );
+    const fps = st.frames / (st.total - st.logged);
     debugRef.current.fps = fps;
+    console.info(
+      `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(st.worst * 1000).toFixed(1)}ms${warmed ? "" : " (warmup)"}`,
+    );
 
     const now = performance.now();
     if (warmed && fps < avatar.perf.lowFps) {
       st.lowWindows += 1;
       st.recentLows.push(fps);
-      if (
-        st.lowWindows >= 3 &&
-        phase === "arrived" &&
-        dprRef.current > avatar.perf.dprMin
-      ) {
+      if (st.lowWindows >= 3 && phase === "arrived" && dprRef.current > avatar.perf.dprMin) {
         dprRef.current = avatar.perf.dprMin;
         setDpr(avatar.perf.dprMin);
         debugRef.current.dpr = avatar.perf.dprMin;
         console.info(
-          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMin} (3 consecutive windows <${avatar.perf.lowFps} fps: ${st.recentLows.slice(-3).map((f) => f.toFixed(0)).join(", ")})`,
+          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMin} (windows: ${st.recentLows.slice(-3).map((f) => f.toFixed(0)).join(", ")})`,
         );
         st.lowWindows = 0;
         st.recentLows = [];
       }
     } else if (fps >= avatar.perf.lowFps) {
-      if (st.lowWindows > 0) {
-        console.info(
-          `[hero-dpr] low streak reset after ${st.lowWindows} window(s) — window at ${fps.toFixed(0)} fps`,
-        );
-      }
       st.lowWindows = 0;
       st.recentLows = [];
     }
 
     if (warmed && fps > avatar.perf.recoverFps) {
       if (st.highSince === 0) st.highSince = now;
-      if (
-        dprRef.current < avatar.perf.dprMax &&
-        now - st.highSince >= avatar.perf.recoverMs
-      ) {
+      if (dprRef.current < avatar.perf.dprMax && now - st.highSince >= avatar.perf.recoverMs) {
         dprRef.current = avatar.perf.dprMax;
         setDpr(avatar.perf.dprMax);
         debugRef.current.dpr = avatar.perf.dprMax;
-        console.info(
-          `[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMax} (fps recovered: window ${fps.toFixed(0)} fps)`,
-        );
+        console.info(`[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMax} (recovered)`);
       }
     } else if (fps <= avatar.perf.recoverFps) {
       st.highSince = 0;
@@ -658,13 +552,11 @@ function PerfGovernor({
 }
 
 export function AvatarScene({
-  anchorRef,
   pointerRef,
   floorRef,
   debugRef,
   modelUrl,
   phase,
-  isMobile,
   reducedMotion,
   touchDevice,
   active,
@@ -697,18 +589,10 @@ export function AvatarScene({
       }}
       style={{ background: "transparent" }}
     >
-      <PerfGovernor
-        phase={phase}
-        debugRef={debugRef}
-        dprRef={dprRef}
-        setDpr={setDpr}
-      />
+      <PerfGovernor phase={phase} debugRef={debugRef} dprRef={dprRef} setDpr={setDpr} />
       <Rig />
       <ambientLight intensity={0.4} />
-      <directionalLight
-        position={[2.5, 4, 2.5]}
-        intensity={avatar.lights.keyIntensity}
-      />
+      <directionalLight position={[2.5, 4, 2.5]} intensity={avatar.lights.keyIntensity} />
       <directionalLight
         position={[-2, 1.9, 3]}
         intensity={avatar.lights.fillIntensity}
@@ -724,17 +608,9 @@ export function AvatarScene({
         intensity={avatar.lights.rimIntensity}
         color={avatar.lights.rimColor}
       />
-      <Environment
-        resolution={256}
-        frames={1}
-        environmentIntensity={avatar.lights.envIntensity}
-      >
+      <Environment resolution={256} frames={1} environmentIntensity={avatar.lights.envIntensity}>
         <color attach="background" args={["#0b0b0c"]} />
-        <Lightformer
-          intensity={1.8}
-          position={[0, 5, -4]}
-          scale={[10, 4, 1]}
-        />
+        <Lightformer intensity={1.8} position={[0, 5, -4]} scale={[10, 4, 1]} />
         <Lightformer
           intensity={0.9}
           position={[-5, 2, 2]}
@@ -760,12 +636,10 @@ export function AvatarScene({
         {modelUrl && (
           <Avatar
             modelUrl={modelUrl}
-            anchorRef={anchorRef}
             pointerRef={pointerRef}
             floorRef={floorRef}
-                        debugRef={debugRef}
+            debugRef={debugRef}
             phase={phase}
-            isMobile={isMobile}
             reducedMotion={reducedMotion}
             touchDevice={touchDevice}
             onReady={onReady}

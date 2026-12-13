@@ -6,6 +6,14 @@ export const site = {
   email: "janganyaderrick@gmail.com",
 };
 
+export const sceneOne = {
+  name: "Derrick Omwanza",
+  titlePre: "Dev",
+  titleAccent: "Sec",
+  titlePost: "Ops Engineer",
+  scrollCue: "Scroll",
+};
+
 export const hero = {
   eyebrow: "Software developer · Kenya",
   name: "Derrick",
@@ -17,7 +25,7 @@ export const hero = {
   description:
     "From M-Pesa payments to secure authentication and monitoring, I build production systems that real businesses depend on.",
   buttons: {
-    primary: { label: "See my work", href: "#work" },
+    primary: { label: "See my work", href: "#projects" },
     secondary: {
       label: "Get in touch",
       href: "mailto:janganyaderrick@gmail.com",
@@ -55,25 +63,22 @@ export const avatar = {
     lookAtY: 1.05,
   },
   walk: {
-    startScreenXFraction: 0.93,
-    depthChange: 0.5,
+    approachDepth: 8,
     readyDelay: 0.6,
-    speed: 0.9,
+    speed: 1.35,
     strideSpeed: 1.27,
-    facingTowardCamera: 0.35,
     initialBlend: 0.3,
     finalBlend: 0.4,
-    bodyFractionDesktop: 0.65,
-    bodyFractionMobile: 0.65,
-    stopXRange: [0.62, 0.66] as [number, number],
+    bodyFractionLandscape: 0.65,
+    bodyFractionPortrait: 0.56,
+    stopXLandscape: 0.3,
+    stopXPortrait: 0.5,
+    feetRatioLandscape: 0.88,
+    feetRatioPortrait: 0.7,
+    portraitLookAtY: 0.55,
+    bodyTurn: 0.25,
     finalZClamp: [-2, 1.6] as [number, number],
     finalXClamp: [-3, 3] as [number, number],
-  },
-  hud: {
-    acquiring: "Acquiring subject…",
-    walkingIn: "Walking in…",
-    available: "Available for new projects",
-    unit: "m",
   },
   lights: {
     keyIntensity: 1.6,

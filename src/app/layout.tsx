@@ -3,7 +3,6 @@ import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { Background } from "@/components/background";
 import { SiteNav } from "@/components/site-nav";
 import { SiteFooter } from "@/components/site-footer";
-import { SmoothScroll } from "@/components/smooth-scroll";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -42,10 +41,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans">
         <Background />
         <SiteNav />
-        <SmoothScroll>
-          <main className="flex flex-1 flex-col">{children}</main>
-          <SiteFooter />
-        </SmoothScroll>
+        <main className="flex flex-1 flex-col">{children}</main>
+        <SiteFooter />
       </body>
     </html>
   );

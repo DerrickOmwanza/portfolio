@@ -1,9 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
-import { hero, avatar } from "@/config";
-import type { ScreenAnchor } from "./stage/avatar-scene";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { hero, sceneOne } from "@/config";
 
 const HeroStage = dynamic(
   () => import("./stage/hero-stage").then((mod) => mod.HeroStage),
@@ -11,127 +10,95 @@ const HeroStage = dynamic(
 );
 
 export function Hero() {
-  const textColRef = useRef<HTMLDivElement>(null);
-  const stageContainerRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<ScreenAnchor>(null);
-  const [isMobile, setIsMobile] = useState(
-    () => typeof window !== "undefined" && window.innerWidth < 1024,
-  );
+  const sceneTwoRef = useRef<HTMLElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const [covered, setCovered] = useState(false);
+  const [showText, setShowText] = useState(false);
+
+  const onReveal = useCallback(() => setShowText(true), []);
 
   useEffect(() => {
-    const measure = () => {
-      const container = stageContainerRef.current;
-      if (!container) return;
-      const cRect = container.getBoundingClientRect();
-      if (window.innerWidth < 1024) {
-        anchorRef.current = { x: cRect.left + cRect.width / 2, y: 0 };
-        return;
-      }
-      const text = textColRef.current;
-      if (!text) return;
-      let widestRight = 0;
-      for (const child of Array.from(text.children)) {
-        widestRight = Math.max(
-          widestRight,
-          child.getBoundingClientRect().right,
-        );
-      }
-      const avatarScreenHeight =
-        avatar.walk.bodyFractionDesktop * cRect.height;
-      const halfAvatarWidth = avatarScreenHeight * 0.14;
-      anchorRef.current = {
-        x: Math.min(
-          Math.max(
-            widestRight + halfAvatarWidth,
-            cRect.left + cRect.width * avatar.walk.stopXRange[0],
-          ),
-          cRect.left + cRect.width * avatar.walk.stopXRange[1],
-        ),
-        y: 0,
-      };
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const rect = sceneTwoRef.current?.getBoundingClientRect();
+      if (!rect || !stickyRef.current) return;
+      const coverage = Math.min(
+        Math.max((window.innerHeight - rect.top) / window.innerHeight, 0),
+        1,
+      );
+      stickyRef.current.style.opacity = String(1 - coverage * 0.85);
+      stickyRef.current.style.transform = `scale(${1 - coverage * 0.05})`;
+      const nextCovered = coverage > 0.7;
+      setCovered((current) =>
+        current === nextCovered ? current : nextCovered,
+      );
     };
-
-    measure();
-    const t = setTimeout(measure, 400);
-    const onResize = () => {
-      setIsMobile(window.innerWidth < 1024);
-      measure();
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
     };
-    window.addEventListener("resize", onResize);
-    window.addEventListener("load", measure);
-    document.fonts.ready.then(() => measure());
-    const ro = new ResizeObserver(() => measure());
-    if (textColRef.current) ro.observe(textColRef.current);
-    let roContainer: ResizeObserver | null = null;
-    let polls = 0;
-    const pollForContainer = () => {
-      measure();
-      if (stageContainerRef.current) {
-        roContainer = new ResizeObserver(() => measure());
-        roContainer.observe(stageContainerRef.current);
-      } else if (polls < 40) {
-        polls += 1;
-        setTimeout(pollForContainer, 200);
-      }
-    };
-    const pollId = setTimeout(pollForContainer, 200);
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
-      clearTimeout(t);
-      clearTimeout(pollId);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("load", measure);
-      ro.disconnect();
-      roContainer?.disconnect();
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
     };
   }, []);
 
   return (
-    <section
-      id="top"
-      className="relative flex min-h-[calc(100svh-64px)] flex-col overflow-hidden"
-    >
-      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 pt-16 pb-4 sm:px-10 sm:pt-20 sm:pb-6">
-        <div ref={textColRef} className="flex flex-col lg:w-[48%]">
-          <p className="font-mono text-[13px] uppercase tracking-[0.14em] text-muted">
-            {hero.eyebrow}
-          </p>
-
-          <h1 className="font-display mt-5 text-[clamp(56px,10vw,152px)] font-extrabold leading-[0.95] tracking-[-0.055em]">
-            {hero.name}
-          </h1>
-
-          <p className="font-display mt-4 text-[clamp(26px,3vw,42px)] font-semibold leading-[1.15]">
-            {hero.tagline.pre}
-            <span className="text-accent">{hero.tagline.highlight}</span>
-            {hero.tagline.post}
-          </p>
-
-          <p className="mt-6 hidden max-w-[34rem] text-lg leading-[1.6] text-secondary sm:block">
-            {hero.description}
-          </p>
-
-          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-9">
-            <a
-              href={hero.buttons.primary.href}
-              className="btn-primary font-display"
-            >
-              {hero.buttons.primary.label}
-            </a>
-            <a href={hero.buttons.secondary.href} className="btn-ghost">
-              {hero.buttons.secondary.label}
-            </a>
+    <>
+      <div id="top" className="relative h-[200svh]">
+        <div
+          ref={stickyRef}
+          className="sticky top-0 h-[100svh] origin-center overflow-hidden will-change-transform"
+        >
+          <HeroStage covered={covered} onReveal={onReveal} />
+          <div
+            className={`scene-copy ${showText ? "is-visible" : ""}`}
+            aria-hidden={!showText}
+          >
+            <h1>{sceneOne.name}</h1>
+            <p>
+              {sceneOne.titlePre}
+              <span className="text-accent">{sceneOne.titleAccent}</span>
+              {sceneOne.titlePost}
+            </p>
           </div>
         </div>
-      </div>
 
-      <div className="pointer-events-none relative h-[45svh] sm:h-[50svh] lg:absolute lg:inset-0 lg:h-auto">
-        <HeroStage
-          containerRef={stageContainerRef}
-          anchorRef={anchorRef}
-          isMobile={isMobile}
-          className="h-full w-full"
-        />
+        <section
+          ref={sceneTwoRef}
+          aria-label="Introduction"
+          className="relative z-20 flex min-h-[100svh] items-center justify-center border-t border-line bg-background px-6 py-24"
+        >
+          <div className="max-w-3xl text-center">
+            <h2 className="font-display text-[clamp(30px,4vw,56px)] font-semibold leading-[1.1] tracking-tight">
+              {hero.tagline.pre}
+              <span className="text-accent">{hero.tagline.highlight}</span>
+              {hero.tagline.post}
+            </h2>
+            <p className="mx-auto mt-6 max-w-[34rem] text-lg leading-[1.6] text-secondary sm:text-xl">
+              {hero.description}
+            </p>
+            <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+              <a
+                href={hero.buttons.primary.href}
+                className="btn-primary font-display w-full sm:w-auto"
+              >
+                {hero.buttons.primary.label}
+              </a>
+              <a
+                href={hero.buttons.secondary.href}
+                className="btn-outline w-full sm:w-auto"
+              >
+                {hero.buttons.secondary.label}
+              </a>
+            </div>
+          </div>
+        </section>
       </div>
-    </section>
+    </>
   );
 }

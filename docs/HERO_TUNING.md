@@ -1,77 +1,76 @@
-# Hero Tuning Guide (V2 — full-bleed canvas, diagonal entrance)
+# Hero Tuning Guide — Two-Scene Architecture
 
-Every tunable constant lives in `src/config.ts` under `avatar`.
-Change → save → the dev server hot-reloads the scene instantly.
+Scene 1 is the sticky introduction (avatar + name/title). Scene 2 is the pitch
+(tagline, description, CTAs) and slides over it using native scrolling.
+Constants live in `src/config.ts` under `sceneOne`, `hero`, and `avatar`.
 
-## Camera & framing
-
-| Constant | Default | Effect |
-|---|---|---|
-| `avatar.camera.fov` | `30` | Telephoto look. Keep 28–36. |
-| `avatar.camera.position` | `[0, 1.1, 6.5]` | Level, full-body framing. Distance is consumed by the size target below. |
-| `avatar.camera.lookAtY` | `1.05` | Aim height. Near-level keeps the horizon near mid-frame. |
-| `avatar.targetHeight` | `1.85` | Physical world-height (auto-measured from GLB bbox, scaled to this). |
-
-## Arrival size & position
+## Scene composition
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.walk.bodyFractionDesktop` | `0.52` | Avatar height as fraction of viewport height at arrival. **The main size knob.** |
-| `avatar.walk.bodyFractionMobile` | `0.6` | Same, for the stacked mobile stage. |
-| `avatar.walk.gapFraction` | `0.05` | Gap between the text column's right edge and his final x (min 90px). |
-| `avatar.walk.finalXClamp` / `finalZClamp` | `[-3,3]` / `[-2,1.2]` | Safety bounds for the raycast-derived final position. |
+| `sceneOne.name` | `Derrick Omwanza` | H1, hidden until arrival then revealed first |
+| `sceneOne.titlePre/Accent/Post` | `Dev` / `Sec` / `Ops Engineer` | Role line, revealed 150ms later; only `Sec` is accented |
+| `sceneOne.scrollCue` | `Scroll` | Small cue after arrival |
+| `hero.tagline` / `hero.description` | — | Scene 2 copy |
+| `hero.buttons.primary.href` | `#projects` | Filled accent CTA in Scene 2 |
 
-## The walk
-
-| Constant | Default | Effect |
-|---|---|---|
-| `avatar.walk.startXDesktop` | `2.6` | Back-right spawn (world x). |
-| `avatar.walk.startXMobile` | `0` | Center spawn on mobile. |
-| `avatar.walk.startZ` | `-16` | Spawn depth near the horizon. |
-| `avatar.walk.startDelay` | `0.25` | Delay after the entrance is released (post shader-compile). |
-| `avatar.walk.durationDesktop` | `3.5` | Walk time desktop (decel over last 0.5s). |
-| `avatar.walk.durationMobile` | `3` | Walk time mobile. |
-| `avatar.walk.strideSpeed` | `1.27` | Clip speed (m/s) at timeScale 1; timeScale = ground speed ÷ this per frame. **Foot-slide knob.** |
-| `avatar.walk.timeScaleClamp` | `[0.6, 3.5]` | Playback speed bounds. |
-| `avatar.walk.crossfade` | `0.4` | Walk→idle blend on arrival. |
-| `avatar.walk.turnDuration` | `0.6` | Yaw damp time to face camera at arrival. |
-| `avatar.walk.finalYaw` | `-0.3` | Final facing (≈17° turn toward the text). |
-
-## HUD & floor
+## Camera & responsive framing
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.hud.startDistance` | `24` | Counter start; decays along the same profile as the walk. |
-| `avatar.hud.acquiring / approaching / arrived` | — | HUD status copy per phase. |
+| `avatar.camera.fov` | `30` | Vertical field of view |
+| `avatar.camera.position` | `[0, 1.1, 6.5]` | Level full-body camera |
+| `avatar.camera.lookAtY` | `1.05` | Landscape aim height |
+| `avatar.walk.portraitLookAtY` | `0.55` | Portrait aim height; places feet near the lower third |
+| `avatar.targetHeight` | `1.85` | Physical height after GLB bbox normalization |
+| `avatar.walk.bodyFractionLandscape` | `0.65` | Avatar height as fraction of Scene 1 on aspect ratios ≥1 |
+| `avatar.walk.bodyFractionPortrait` | `0.56` | Avatar height on aspect ratios <1 |
+| `avatar.walk.stopXLandscape` | `0.30` | Stop position as a fraction of canvas width (left-center) |
+| `avatar.walk.stopXPortrait` | `0.50` | Centered stop position |
+| `avatar.walk.feetRatioLandscape` | `0.88` | Intended feet position guide |
+| `avatar.walk.feetRatioPortrait` | `0.70` | Intended feet position guide |
 
-Floor scroll distance: `FLOOR_SHIFT_PX` (`180`) in
-`use-entrance.ts`; grid cell `60px` in `.stage-floor-perspective`
-(`globals.css`). Horizon line + glow: `top-[38%]` in `hero-stage.tsx`.
+Layout uses the **canvas aspect ratio**, never device names.
 
-## Lights
-
-| Constant | Default | Effect |
-|---|---|---|
-| `avatar.lights.keyIntensity` | `1.1` | Soft key, front-right-high. |
-| `avatar.lights.fillIntensity` | `0.5` | Camera-side fill for the face. |
-| `avatar.lights.rimIntensity` | `1.6` | Faint red rim behind right shoulder. |
-| `avatar.lights.rimColor` | `#e8442e` | Rim color = site accent. |
-| `avatar.lights.envIntensity` | `0.35` | Procedural Lightformer studio IBL (zero network). |
-
-## Head follow
+## The approach
 
 | Constant | Default | Effect |
 |---|---|---|
-| `avatar.headFollow.maxYaw` | `0.35` | Max horizontal head turn (~20°). |
-| `avatar.headFollow.maxPitch` | `0.17` | Max vertical tilt (~10°). |
-| `avatar.headFollow.damp` | `4` | Smoothing. |
+| `avatar.walk.approachDepth` | `8` | Meters walked from the horizon to the stop |
+| `avatar.walk.speed` | `1.35` | Constant approach speed (≈6s total) |
+| `avatar.walk.strideSpeed` | `1.27` | Walk clip ground speed at timeScale 1; timeScale = speed ÷ this |
+| `avatar.walk.readyDelay` | `0.6` | Hold after the stability gate opens |
+| `avatar.walk.initialBlend` | `0.3` | Idle→Walk blend at start |
+| `avatar.walk.finalBlend` | `0.4` | Walk→Idle blend at arrival |
+| `avatar.walk.bodyTurn` | `0.25` | Slight yaw toward the landscape text |
 
-Driven by a window-level mousemove (the canvas is pointer-events-none).
-Disabled on touch devices and for reduced-motion users.
+The position profile is constant-speed with deceleration only over the final
+0.5s (`approachProfile` in `avatar-scene.tsx`). The stability gate requires the
+last 30 frames to average <24ms with none >100ms (3s maximum wait).
 
-## Entrance policy
+## Scene 1 text fallback
 
-- Plays on **every fresh page load / reload** (module-scope flag only
-  suppresses it on in-app navigations within the same document).
-- `?replay=1` forces it; the ↻ Replay button re-runs it.
-- Starts only after shaders are compiled (`gl.compile`) — never mid-pop-in.
+Text stays in the DOM from the start but is visually hidden. It reveals:
+- on arrival;
+- after 6 seconds regardless;
+- immediately for WebGL fallback or `prefers-reduced-motion`.
+
+## Scene 2 handoff
+
+The wrapper is `200svh`: a `100svh` sticky scene followed by the `100svh` pitch.
+Coverage = `(viewport height − Scene 2 top) ÷ viewport height`, clamped 0–1.
+As coverage rises, Scene 1 fades to 15% opacity and scales to 95%. Rendering
+pauses above 70% coverage and resumes when scrolling back. No Lenis or scroll
+hijacking; anchor scrolling uses native `scroll-behavior`.
+
+## Performance
+
+- DPR starts at 1.5; drops to 1 only after 3 consecutive 2s windows under 20fps
+  following arrival; recovers above 45fps sustained 1s.
+- Hidden-tab frames and deltas over 500ms are ignored.
+- Contact shadow is rendered once; the light pool is a cheap additive plane.
+- The model is fetched once (1.25MB desktop / 0.63MB small-screen or Data Saver).
+- Environment lighting is procedural; no runtime CDN fetches.
+
+`?debug=1` shows build ID, sizes, DPR, fps, model progress, avatar height,
+stop position, entrance state, and coverage. `?replay=1` forces the entrance.

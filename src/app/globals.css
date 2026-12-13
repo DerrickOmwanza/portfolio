@@ -34,6 +34,10 @@
   --font-mono: var(--font-jetbrains-mono);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -169,6 +173,78 @@ body {
     animation: fade-in 0.7s ease both;
   }
 
+  .scene-copy {
+    position: absolute;
+    z-index: 10;
+    left: 1.5rem;
+    right: 1.5rem;
+    bottom: 4rem;
+    text-align: center;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .scene-copy h1 {
+    font-family: var(--font-space-grotesk), sans-serif;
+    font-size: clamp(38px, 8vw, 64px);
+    font-weight: 800;
+    letter-spacing: -0.055em;
+    line-height: 0.95;
+  }
+  .scene-copy p {
+    margin-top: 0.75rem;
+    font-family: var(--font-space-grotesk), sans-serif;
+    font-size: clamp(22px, 4.5vw, 32px);
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .scene-copy h1,
+  .scene-copy p {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  .scene-copy.is-visible {
+    visibility: visible;
+  }
+  .scene-copy.is-visible h1 {
+    animation: scene-copy-in 0.7s ease-out both;
+  }
+  .scene-copy.is-visible p {
+    animation: scene-copy-in 0.7s ease-out 0.15s both;
+  }
+
+  @media (min-aspect-ratio: 1/1) {
+    .scene-copy {
+      left: auto;
+      right: 6vw;
+      top: 50%;
+      bottom: auto;
+      width: 42%;
+      text-align: left;
+      transform: translateY(-50%);
+    }
+    .scene-copy h1 {
+      font-size: clamp(56px, 6vw, 112px);
+    }
+    .scene-copy p {
+      font-size: clamp(26px, 2.6vw, 40px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    .scene-copy h1,
+    .scene-copy p {
+      opacity: 1;
+      transform: none;
+    }
+    .scene-copy.is-visible h1,
+    .scene-copy.is-visible p {
+      animation: none;
+    }
+  }
+
   .stage-floor-perspective {
     position: absolute;
     inset: 0;
@@ -242,6 +318,17 @@ body {
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scene-copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
   to {
     opacity: 1;

@@ -8,7 +8,8 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { avatar } from "@/config";
+import { ChevronDown } from "lucide-react";
+import { avatar, sceneOne } from "@/config";
 import {
   AvatarScene,
   renderCounts,
@@ -45,27 +46,26 @@ function detectLowPower(): boolean {
 }
 
 const posterDevice =
-  typeof window !== "undefined" &&
-  (!detectWebGL() || detectLowPower());
+  typeof window !== "undefined" && (!detectWebGL() || detectLowPower());
 
 const modelFetch = (() => {
   const state = { url: null as string | null, pct: 0 };
   const listeners = new Set<(pct: number) => void>();
-  if (posterDevice) {
-    return { state, listeners };
-  }
+  if (posterDevice) return { state, listeners };
+
   const path = shouldUseSmallModel()
     ? avatar.modelPathMobile
     : avatar.modelPath;
+  const startedAt = performance.now();
   console.info(`[hero-timing] model fetch started: ${path}`);
-  const fetchStartedAt = performance.now();
+
   (async () => {
     try {
       const res = await fetch(path);
       if (!res.body) {
         state.url = path;
         state.pct = 100;
-        listeners.forEach((l) => l(100));
+        listeners.forEach((listener) => listener(100));
         return;
       }
       const total = Number(res.headers.get("content-length") ?? 0);
@@ -82,91 +82,73 @@ const modelFetch = (() => {
             ? Math.min(100, Math.round((received / total) * 100))
             : Math.min(99, Math.round(received / 131072));
         state.pct = pct;
-        listeners.forEach((l) => l(pct));
+        listeners.forEach((listener) => listener(pct));
       }
       state.url = URL.createObjectURL(new Blob(chunks));
       state.pct = 100;
-      listeners.forEach((l) => l(100));
+      listeners.forEach((listener) => listener(100));
       console.info(
-        `[hero-timing] model fetch complete: ${path} (${received.toLocaleString()} bytes in ${(performance.now() - fetchStartedAt).toFixed(0)}ms)`,
+        `[hero-timing] model fetch complete: ${path} (${received.toLocaleString()} bytes in ${(performance.now() - startedAt).toFixed(0)}ms)`,
       );
     } catch {
       state.url = path;
       state.pct = 100;
-      listeners.forEach((l) => l(100));
-      console.warn(`[hero-timing] model fetch failed — falling back to direct load: ${path}`);
+      listeners.forEach((listener) => listener(100));
+      console.warn(`[hero-timing] model fetch failed — using direct load: ${path}`);
     }
   })();
+
   return { state, listeners };
 })();
 
 type Phase = "boot" | "walking" | "arrived";
 
-type HeroStageProps = {
-  containerRef: RefObject<HTMLDivElement | null>;
-  anchorRef: RefObject<{ x: number; y: number } | null>;
-  isMobile: boolean;
-  className?: string;
-};
-
 export function HeroStage({
-  containerRef,
-  anchorRef,
-  isMobile,
-  className,
-}: HeroStageProps) {
-  const [boot] = useState(() => {
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const smallFile = shouldUseSmallModel();
-    return { reducedMotion, poster: posterDevice, smallFile };
-  });
+  covered,
+  onReveal,
+}: {
+  covered: boolean;
+  onReveal: () => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const floorRef = useRef<HTMLDivElement>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const debugRef = useRef<DebugInfo>({});
+  const debugOverlayRef = useRef<HTMLDivElement>(null);
 
+  const [boot] = useState(() => ({
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    smallFile: shouldUseSmallModel(),
+  }));
   const skipEntrance =
     (playedThisDocument && !FORCE_REPLAY_PARAM) ||
     boot.reducedMotion ||
-    boot.poster;
+    posterDevice;
 
   const [arrived, setArrived] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
-  const [inView60, setInView60] = useState(false);
+  const [revealFallback, setRevealFallback] = useState(
+    boot.reducedMotion || posterDevice,
+  );
   const [modelUrl, setModelUrl] = useState<string | null>(
     () => modelFetch.state.url,
   );
   const [loadPct, setLoadPct] = useState(() => modelFetch.state.pct);
   const [renderKey, setRenderKey] = useState(0);
 
-  const floorRef = useRef<HTMLDivElement>(null);
-  const pointerRef = useRef({ x: 0, y: 0 });
-  const debugRef = useRef<DebugInfo>({});
-  const debugOverlayRef = useRef<HTMLDivElement>(null);
-  const touchDevice = window.matchMedia("(pointer: coarse)").matches;
-
-  useEffect(() => {
-    const conn = (
-      navigator as Navigator & {
-        connection?: { saveData?: boolean; effectiveType?: string };
-      }
-    ).connection;
-    const file = boot.smallFile ? avatar.modelPathMobile : avatar.modelPath;
-    console.info(
-      `[model] chose ${file} because width=${window.innerWidth}, saveData=${!!conn?.saveData}, effectiveType=${conn?.effectiveType ?? "unknown"}, deviceMemory=${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? "unknown"}`,
-    );
-  }, [boot.smallFile]);
-
-  const entranceVisible = !isMobile || inView60;
-
   const phase: Phase = arrived
     ? "arrived"
     : skipEntrance && sceneReady
       ? "arrived"
-      : sceneReady && fontsReady && entranceVisible && modelUrl
+      : sceneReady && fontsReady && modelUrl
         ? "walking"
         : "boot";
 
-  const active = useStageActive(containerRef);
+  const showText = arrived || revealFallback || (skipEntrance && sceneReady);
+  const showScrollCue = arrived || (skipEntrance && sceneReady);
+  const active = useStageActive(containerRef) && !covered;
+  const touchDevice = window.matchMedia("(pointer: coarse)").matches;
 
   useEffect(() => {
     renderCounts.stage += 1;
@@ -183,25 +165,21 @@ export function HeroStage({
   }, []);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => setInView60(entry.intersectionRatio >= 0.6),
-      { threshold: [0, 0.6, 1] },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [containerRef]);
+    const timer = setTimeout(() => setRevealFallback(true), 6000);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    if (boot.poster) return;
+    if (showText) onReveal();
+  }, [showText, onReveal]);
+
+  useEffect(() => {
+    if (posterDevice) return;
     let cancelled = false;
     const onPct = (pct: number) => {
       if (cancelled) return;
       setLoadPct((prev) => (pct - prev >= 2 || pct >= 100 ? pct : prev));
-      if (modelFetch.state.url) {
-        setModelUrl(modelFetch.state.url);
-      }
+      if (modelFetch.state.url) setModelUrl(modelFetch.state.url);
     };
     modelFetch.listeners.add(onPct);
     if (modelFetch.state.url && modelFetch.state.pct >= 100) {
@@ -215,22 +193,14 @@ export function HeroStage({
       cancelled = true;
       modelFetch.listeners.delete(onPct);
     };
-  }, [boot.poster]);
-
-  useEffect(() => {
-    if (skipEntrance) {
-      if (floorRef.current) {
-        floorRef.current.style.setProperty("--floor-y", "60px");
-      }
-    }
-  }, [skipEntrance]);
+  }, []);
 
   useEffect(() => {
     if (touchDevice) return;
-    const onMove = (e: MouseEvent) => {
+    const onMove = (event: MouseEvent) => {
       pointerRef.current = {
-        x: (e.clientX / window.innerWidth) * 2 - 1,
-        y: -(e.clientY / window.innerHeight) * 2 + 1,
+        x: (event.clientX / window.innerWidth) * 2 - 1,
+        y: -(event.clientY / window.innerHeight) * 2 + 1,
       };
     };
     window.addEventListener("mousemove", onMove, { passive: true });
@@ -243,27 +213,22 @@ export function HeroStage({
       const overlay = debugOverlayRef.current;
       if (!overlay) return;
       const d = debugRef.current;
-      const cRect = containerRef.current?.getBoundingClientRect();
-      const lines = [
+      const rect = containerRef.current?.getBoundingClientRect();
+      overlay.textContent = [
         `build: ${process.env.NEXT_PUBLIC_GIT_SHA ?? "dev"}`,
         `window: ${window.innerWidth}x${window.innerHeight}`,
-        `hero: ${cRect ? `${cRect.width.toFixed(0)}x${cRect.height.toFixed(0)}` : "?"}`,
-        `dpr: ${(d.dpr ?? 0).toFixed(2)}`,
-        `fps: ${(d.fps ?? 0).toFixed(0)}`,
-        `model: ${loadPct}% (${boot.smallFile ? "mobile" : "desktop"} file)`,
+        `hero: ${rect ? `${rect.width.toFixed(0)}x${rect.height.toFixed(0)}` : "?"}`,
+        `dpr: ${(d.dpr ?? 0).toFixed(2)} | fps: ${(d.fps ?? 0).toFixed(0)}`,
+        `model: ${loadPct}% (${boot.smallFile ? "mobile" : "desktop"})`,
         `avatar height: ${(d.avatarPxH ?? 0).toFixed(0)} px`,
-        `avatar x: ${(d.avatarX ?? 0).toFixed(2)} m (${(d.avatarXScreen ?? 0).toFixed(1)}% w)`,
-        `start x: ${(d.startX ?? 0).toFixed(2)} m (${(d.startXScreen ?? 0).toFixed(1)}% w)`,
-        `stop x: ${(d.stopX ?? 0).toFixed(2)} m (${(d.stopXScreen ?? 0).toFixed(1)}% w)`,
-        `state: ${phase}`,
-        `renders: scene ${renderCounts.scene} / stage ${renderCounts.stage}`,
-      ];
-      overlay.textContent = lines.join("\n");
+        `stop x: ${(d.stopXScreen ?? 0).toFixed(1)}% | state: ${phase}`,
+        `covered: ${covered}`,
+      ].join("\n");
     };
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [phase, containerRef, loadPct, boot.smallFile]);
+  }, [phase, covered, loadPct, boot.smallFile]);
 
   const onArrived = useCallback(() => {
     playedThisDocument = true;
@@ -280,126 +245,75 @@ export function HeroStage({
     playedThisDocument = false;
     setArrived(false);
     setSceneReady(false);
-    setRenderKey((k) => k + 1);
+    setRenderKey((key) => key + 1);
   };
 
   const floorStyle: CSSProperties = {
     "--floor-y": skipEntrance ? "60px" : "0px",
   } as CSSProperties;
 
-  const statusChip =
-    phase === "boot"
-      ? { text: `${avatar.hud.acquiring} ${loadPct}%`, arrived: false }
-      : phase === "walking"
-        ? { text: avatar.hud.walkingIn, arrived: false }
-        : { text: avatar.hud.available, arrived: true };
-
   return (
-    <div ref={containerRef} className={className}>
-      <div className="relative h-full w-full overflow-hidden">
-        <div
-          aria-hidden
-          className="absolute bottom-0 right-0 top-0 w-[46%]"
-          style={{
-            background:
-              "radial-gradient(ellipse 70% 55% at 62% 62%, #1d1d20 0%, rgba(29,29,32,0.4) 45%, transparent 72%)",
-          }}
-        />
-
-        <div
-          aria-hidden
-          className="absolute left-1/2 top-[38%] h-64 w-[130%] -translate-x-1/2 -translate-y-1/2"
-          style={{
-            background:
-              "radial-gradient(ellipse at center, rgba(232,68,46,0.08), transparent 65%)",
-          }}
-        />
-
-        <div
-          aria-hidden
-          className="absolute inset-x-0 bottom-0 top-[38%] overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_22%)]"
-        >
-          <div
-            ref={floorRef}
-            className="stage-floor-perspective"
-            style={floorStyle}
-          />
-        </div>
-
-        <div
-          aria-hidden
-          className="absolute inset-x-0 top-[38%] border-t border-line"
-        />
-
-        {!boot.poster && (
-          <div
-            className={`absolute inset-0 transition-opacity duration-300 ${
-              sceneReady ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <AvatarScene
-              key={renderKey}
-              anchorRef={anchorRef}
-              pointerRef={pointerRef}
-              floorRef={floorRef}
-              debugRef={debugRef}
-              modelUrl={modelUrl}
-              phase={phase}
-              isMobile={isMobile}
-              reducedMotion={boot.reducedMotion}
-              touchDevice={touchDevice}
-              active={active}
-              onReady={onSceneReady}
-              onArrived={onArrived}
-            />
-          </div>
-        )}
-
-        {boot.poster && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-            <span className="font-display text-7xl font-bold text-white/10">
-              DO
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
-              subject poster — 3d unavailable
-            </span>
-          </div>
-        )}
-
-        <div className="pointer-events-none absolute bottom-4 left-4 sm:bottom-5 sm:left-5">
-          {statusChip.arrived ? (
-            <span className="fade-in glass inline-flex items-center gap-2 rounded-full px-3.5 py-2">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-              </span>
-              <span className="font-mono text-xs text-foreground">
-                {statusChip.text}
-              </span>
-            </span>
-          ) : (
-            <span className="font-mono text-xs text-muted">
-              {statusChip.text}
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={replay}
-          disabled={phase === "walking"}
-          className="font-mono absolute right-4 top-10 text-[10px] uppercase tracking-[0.15em] text-muted transition-colors hover:text-accent disabled:opacity-40 sm:right-5 sm:top-11"
-        >
-          ↻ Replay
-        </button>
-
-        {DEBUG_PARAM && (
-          <div
-            ref={debugOverlayRef}
-            className="font-mono absolute left-4 top-1/3 z-20 whitespace-pre rounded-lg border border-line bg-background/90 p-3 text-[10px] leading-relaxed text-secondary"
-          />
-        )}
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden">
+      <div
+        aria-hidden
+        className="absolute bottom-0 right-0 top-0 w-[52%]"
+        style={{
+          background:
+            "radial-gradient(ellipse 70% 55% at 45% 58%, #1d1d20 0%, rgba(29,29,32,0.35) 48%, transparent 74%)",
+        }}
+      />
+      <div
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 top-[38%] overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_22%)]"
+      >
+        <div ref={floorRef} className="stage-floor-perspective" style={floorStyle} />
       </div>
+      <div aria-hidden className="absolute inset-x-0 top-[38%] border-t border-line" />
+
+      {!posterDevice && (
+        <div
+          className={`absolute inset-0 transition-opacity duration-300 ${
+            sceneReady ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <AvatarScene
+            key={renderKey}
+            pointerRef={pointerRef}
+            floorRef={floorRef}
+            debugRef={debugRef}
+            modelUrl={modelUrl}
+            phase={phase}
+            reducedMotion={boot.reducedMotion}
+            touchDevice={touchDevice}
+            active={active}
+            onReady={onSceneReady}
+            onArrived={onArrived}
+          />
+        </div>
+      )}
+
+      {showScrollCue && (
+        <div className="fade-in absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+          {sceneOne.scrollCue}
+          <ChevronDown className="h-3.5 w-3.5 text-accent" />
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={replay}
+        disabled={phase === "walking"}
+        className="font-mono absolute right-4 top-24 z-20 text-[10px] uppercase tracking-[0.15em] text-muted transition-colors hover:text-accent disabled:opacity-40"
+      >
+        ↻ Replay
+      </button>
+
+      {DEBUG_PARAM && (
+        <div
+          ref={debugOverlayRef}
+          className="font-mono absolute left-4 top-24 z-20 whitespace-pre rounded-lg border border-line bg-background/90 p-3 text-[10px] leading-relaxed text-secondary"
+        />
+      )}
     </div>
   );
 }
