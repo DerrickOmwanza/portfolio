@@ -160,7 +160,7 @@ export function About() {
                     <div
                       className="card-image h-24 w-full rounded-t-xl bg-center bg-cover"
                       style={{
-                        backgroundImage: `url("/media/${idx + 1}.svg")`,
+                        backgroundImage: `url("/media/${idx + 1}.png")`,
                         backgroundSize: "cover",
                         backgroundPosition: "center",
                       }}
