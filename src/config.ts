@@ -33,24 +33,6 @@ export const hero = {
   },
 };
 
-export const about = {
-  terminal: {
-    title: "~/derrick — zsh",
-    lines: [
-      { prompt: true, text: "whoami" },
-      { text: "derrick: full-stack developer, ICT graduate" },
-      { prompt: true, text: "cat focus.txt" },
-      { text: "cloud engineering, security, proof of work" },
-    ],
-  },
-  specGrid: [
-    { label: "Stack", value: "Python · React · Node.js" },
-    { label: "Data", value: "PostgreSQL · Express" },
-    { label: "Learning", value: "Linux · Networking · Cloud" },
-    { label: "Status", value: "Open to freelance builds", live: true },
-  ],
-};
-
 export const avatar = {
   modelPath: "/models/derrick.glb",
   modelPathMobile: "/models/derrick.mobile.glb",
