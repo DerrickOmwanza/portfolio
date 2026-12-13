@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Compass, Rocket, ShieldCheck } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { SectionHeader } from "@/components/section-header";
@@ -37,7 +37,13 @@ const CARD_BG = [
 const CARD_TEXT = ["#f8fafc", "#e2e8f0", "#cbd5e1"]; // text colours
 
 export function About() {
-  const [cardOrder, setCardOrder] = React.useState([0, 1, 2]);
+  const [cardOrder, setCardOrder] = useState([0, 1, 2]);
+  const [hovered, setHovered] = useState<number | null>(null);
+
+// expose reduced for use in render
+  const reduced: boolean = typeof window !== "undefined"
+    ? window.matchMedia("(prefers-reduce-motion: reduce)").matches
+    : false;
 
   const rotateToBack = () => {
     const [top, second, third] = cardOrder;
@@ -125,22 +131,36 @@ export function About() {
               <div
                 key={idx}
                 className={`card flex h-full flex-col rounded-xl overflow-hidden ${
-                  i === 0 ? "z-10 transition-z" : ""
+                  i === 0 ? "z-10" : ""
                 }`}
                 style={{
                   background: CARD_BG[idx],
                   color: CARD_TEXT[idx],
+                  transform:
+                    hovered === i
+                      ? "translateY(-4px)"
+                      : "translateY(0)",
+                  transition:
+                    !reduced && hovered !== null
+                      ? "transform 0.2s ease"
+                      : "transition: none",
                 }}
+                onMouseEnter={() => setHovered(i)}
+                onMouseLeave={() => setHovered(null)}
               >
                 <div className="p-6 flex-1 flex flex-col gap-4">
-                  <h3 className="font-display text-lg font-semibold">{PRINCIPLES[idx].title}</h3>
+                  <h3
+                    className="font-display text-lg font-semibold text-accent hover:text-red-500"
+                  >
+                    {PRINCIPLES[idx].title}
+                  </h3>
                   <p className="text-sm leading-relaxed">{PRINCIPLES[idx].body}</p>
                   <div>
-                    {/* placeholder for AI‑generated image – replace src with your generated asset */}
+                    {/* Image placeholder – replace the URL with your generated asset */}
                     <div
                       className="card-image h-24 w-full rounded-t-xl bg-center bg-cover"
                       style={{
-                        backgroundImage: `url("/placeholder-${idx + 1}.svg")`,
+                        backgroundImage: `url("/media/${idx + 1}.svg")`,
                         backgroundSize: "cover",
                         backgroundPosition: "center",
                       }}
