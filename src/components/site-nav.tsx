@@ -4,14 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Menu, X, FileText } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-
-const links = [
-  { label: "about", href: "#about" },
-  { label: "skills", href: "#skills" },
-  { label: "projects", href: "#projects" },
-  { label: "experience", href: "#experience" },
-  { label: "contact", href: "#contact" },
-];
+import { nav } from "@/config";
 
 export function SiteNav() {
   const [scrolled, setScrolled] = useState(false);
@@ -54,7 +47,7 @@ export function SiteNav() {
         </Link>
 
         <div className="hidden items-center gap-6 md:flex">
-          {links.map((link) => (
+          {nav.links.map((link) => (
             <a
               key={link.href}
               href={link.href}
@@ -66,11 +59,19 @@ export function SiteNav() {
         </div>
 
         <div className="hidden items-center gap-2 md:flex">
-          <a href="/resume" className="btn-ghost px-4 py-2 text-xs">
+          <a
+            href={nav.resumeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost px-4 py-2 text-xs"
+          >
             <FileText className="h-3.5 w-3.5" />
             resume
           </a>
-          <a href="mailto:janganyaderrick@gmail.com" className="btn-outline px-4 py-2 text-xs">
+          <a
+            href={`mailto:${nav.email}`}
+            className="btn-outline px-4 py-2 text-xs"
+          >
             hire me
           </a>
         </div>
@@ -95,7 +96,7 @@ export function SiteNav() {
             transition={{ duration: 0.2 }}
             className="glass mx-auto mt-2 flex max-w-3xl flex-col gap-1 rounded-2xl p-3 md:hidden"
           >
-            {links.map((link) => (
+            {nav.links.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
@@ -107,7 +108,9 @@ export function SiteNav() {
             ))}
             <div className="mt-2 flex gap-2 border-t border-line pt-3">
               <a
-                href="/resume"
+                href={nav.resumeHref}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => setOpen(false)}
                 className="btn-ghost flex-1 justify-center py-2.5 text-xs"
               >
@@ -115,7 +118,8 @@ export function SiteNav() {
                 resume
               </a>
               <a
-                href="mailto:janganyaderrick@gmail.com"
+                href={`mailto:${nav.email}`}
+                onClick={() => setOpen(false)}
                 className="btn-outline flex-1 justify-center py-2.5 text-xs"
               >
                 hire me

@@ -94,11 +94,12 @@ export const nav = {
     timezone: "Africa/Nairobi",
   },
   links: [
-    { label: "Index", href: "#top" },
-    { label: "Work", href: "#work" },
-    { label: "Contact", href: "#contact" },
+    { label: "about", href: "#about" },
+    { label: "work", href: "#projects" },
+    { label: "skills", href: "#skills" },
   ],
   email: site.email,
+  resumeHref: "/resume.pdf",
   socials: [
     { label: "GitHub", href: "https://github.com/DerrickOmwanza" },
     {
