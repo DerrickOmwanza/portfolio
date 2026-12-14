@@ -97,6 +97,7 @@ export const nav = {
     { label: "about", href: "#about" },
     { label: "work", href: "#projects" },
     { label: "skills", href: "#skills" },
+    { label: "experience", href: "#experience" },
   ],
   email: site.email,
   resumeHref: "/resume.pdf",
