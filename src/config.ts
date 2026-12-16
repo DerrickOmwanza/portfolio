@@ -4,6 +4,8 @@ export const site = {
   role: "Software developer",
   location: "Kenya",
   email: "janganyaderrick@gmail.com",
+  phone: "+254 713 211 010",
+  phoneHref: "tel:+254713211010",
 };
 
 export const sceneOne = {
@@ -28,7 +30,7 @@ export const hero = {
     primary: { label: "See my work", href: "#projects" },
     secondary: {
       label: "Get in touch",
-      href: "mailto:janganyaderrick@gmail.com",
+      href: "#contact",
     },
   },
 };
@@ -98,8 +100,8 @@ export const nav = {
     { label: "work", href: "#projects" },
     { label: "skills", href: "#skills" },
     { label: "experience", href: "#experience" },
+    { label: "contact", href: "#contact" },
   ],
-  email: site.email,
   resumeHref: "/resume.pdf",
   socials: [
     { label: "GitHub", href: "https://github.com/DerrickOmwanza" },

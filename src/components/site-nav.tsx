@@ -69,10 +69,10 @@ export function SiteNav() {
             resume
           </a>
           <a
-            href={`mailto:${nav.email}`}
+            href="#contact"
             className="btn-outline px-4 py-2 text-xs"
           >
-            hire me
+            let&apos;s talk
           </a>
         </div>
 
@@ -118,11 +118,11 @@ export function SiteNav() {
                 resume
               </a>
               <a
-                href={`mailto:${nav.email}`}
+                href="#contact"
                 onClick={() => setOpen(false)}
                 className="btn-outline flex-1 justify-center py-2.5 text-xs"
               >
-                hire me
+                let&apos;s talk
               </a>
             </div>
           </motion.div>

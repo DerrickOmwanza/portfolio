@@ -16,12 +16,12 @@ const socials = [
     icon: GithubIcon,
   },
   {
-    href: "mailto:janganyaderrick@gmail.com",
+    href: `mailto:${site.email}`,
     label: "Email",
     icon: Mail,
   },
   {
-    href: "tel:+254713211010",
+    href: site.phoneHref,
     label: "Phone",
     icon: Phone,
   },
