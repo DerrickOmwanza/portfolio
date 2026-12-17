@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/opengraph-image": ["./src/assets/fonts/**/*"],
+    "/icon": ["./src/assets/fonts/**/*"],
+    "/apple-icon": ["./src/assets/fonts/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

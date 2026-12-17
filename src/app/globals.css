@@ -180,7 +180,6 @@ body {
     right: 1.5rem;
     bottom: 4rem;
     text-align: center;
-    visibility: hidden;
     pointer-events: none;
   }
   .scene-copy h1 {
@@ -189,6 +188,7 @@ body {
     font-weight: 800;
     letter-spacing: -0.055em;
     line-height: 0.95;
+    animation: scene-copy-in 0.7s ease-out both;
   }
   .scene-copy p {
     margin-top: 0.75rem;
@@ -196,19 +196,6 @@ body {
     font-size: clamp(22px, 4.5vw, 32px);
     font-weight: 600;
     line-height: 1.15;
-  }
-  .scene-copy h1,
-  .scene-copy p {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  .scene-copy.is-visible {
-    visibility: visible;
-  }
-  .scene-copy.is-visible h1 {
-    animation: scene-copy-in 0.7s ease-out both;
-  }
-  .scene-copy.is-visible p {
     animation: scene-copy-in 0.7s ease-out 0.15s both;
   }
 
@@ -233,11 +220,6 @@ body {
   @media (prefers-reduced-motion: reduce) {
     .scene-copy h1,
     .scene-copy p {
-      opacity: 1;
-      transform: none;
-    }
-    .scene-copy.is-visible h1,
-    .scene-copy.is-visible p {
       animation: none;
     }
   }
@@ -324,11 +306,9 @@ body {
 
 @keyframes scene-copy-in {
   from {
-    opacity: 0;
     transform: translateY(16px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }

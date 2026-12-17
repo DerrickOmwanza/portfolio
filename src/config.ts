@@ -96,11 +96,11 @@ export const nav = {
     timezone: "Africa/Nairobi",
   },
   links: [
-    { label: "about", href: "#about" },
-    { label: "work", href: "#projects" },
-    { label: "skills", href: "#skills" },
-    { label: "experience", href: "#experience" },
-    { label: "contact", href: "#contact" },
+    { label: "about", href: "/#about" },
+    { label: "work", href: "/#projects" },
+    { label: "skills", href: "/#skills" },
+    { label: "experience", href: "/#experience" },
+    { label: "contact", href: "/#contact" },
   ],
   resumeHref: "/resume.pdf",
   socials: [

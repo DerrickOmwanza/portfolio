@@ -107,8 +107,9 @@ export function SiteFooter() {
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
             © {YEAR} {site.fullName}
           </p>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load to the homepage top from the 404 page */}
           <a
-            href="#top"
+            href="/#top"
             className="group inline-flex items-center gap-2 self-end font-mono text-[10px] uppercase tracking-[0.14em] text-secondary transition-colors hover:text-accent sm:self-auto"
           >
             Top

@@ -103,13 +103,7 @@ const modelFetch = (() => {
 
 type Phase = "boot" | "walking" | "arrived";
 
-export function HeroStage({
-  covered,
-  onReveal,
-}: {
-  covered: boolean;
-  onReveal: () => void;
-}) {
+export function HeroStage({ covered }: { covered: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const floorRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
@@ -128,9 +122,6 @@ export function HeroStage({
   const [arrived, setArrived] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
-  const [revealFallback, setRevealFallback] = useState(
-    boot.reducedMotion || posterDevice,
-  );
   const [modelUrl, setModelUrl] = useState<string | null>(
     () => modelFetch.state.url,
   );
@@ -145,8 +136,7 @@ export function HeroStage({
         ? "walking"
         : "boot";
 
-  const showText = arrived || revealFallback || (skipEntrance && sceneReady);
-  const showScrollCue = arrived || (skipEntrance && sceneReady);
+  const showScrollCue = arrived || posterDevice || (skipEntrance && sceneReady);
   const active = useStageActive(containerRef) && !covered;
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
 
@@ -163,15 +153,6 @@ export function HeroStage({
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setRevealFallback(true), 6000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (showText) onReveal();
-  }, [showText, onReveal]);
 
   useEffect(() => {
     if (posterDevice) return;
@@ -299,14 +280,15 @@ export function HeroStage({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={replay}
-        disabled={phase === "walking"}
-        className="font-mono absolute right-4 top-24 z-20 text-[10px] uppercase tracking-[0.15em] text-muted transition-colors hover:text-accent disabled:opacity-40"
-      >
-        ↻ Replay
-      </button>
+      {!posterDevice && phase === "arrived" && (
+        <button
+          type="button"
+          onClick={replay}
+          className="font-mono absolute right-4 top-24 z-20 text-[10px] uppercase tracking-[0.15em] text-muted transition-colors hover:text-accent"
+        >
+          ↻ Replay
+        </button>
+      )}
 
       {DEBUG_PARAM && (
         <div

@@ -6,6 +6,9 @@ import { Menu, X, FileText } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { nav } from "@/config";
 
+const contactHref =
+  nav.links.find((link) => link.label === "contact")?.href ?? "/#contact";
+
 export function SiteNav() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -69,7 +72,7 @@ export function SiteNav() {
             resume
           </a>
           <a
-            href="#contact"
+            href={contactHref}
             className="btn-outline px-4 py-2 text-xs"
           >
             let&apos;s talk
@@ -118,7 +121,7 @@ export function SiteNav() {
                 resume
               </a>
               <a
-                href="#contact"
+                href={contactHref}
                 onClick={() => setOpen(false)}
                 className="btn-outline flex-1 justify-center py-2.5 text-xs"
               >
