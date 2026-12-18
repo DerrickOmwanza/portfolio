@@ -37,23 +37,27 @@ Layout uses the **canvas aspect ratio**, never device names.
 | Constant | Default | Effect |
 |---|---|---|
 | `avatar.walk.approachDepth` | `8` | Meters walked from the horizon to the stop |
-| `avatar.walk.speed` | `1.35` | Constant approach speed (≈6s total) |
-| `avatar.walk.strideSpeed` | `1.27` | Walk clip ground speed at timeScale 1; timeScale = speed ÷ this |
-| `avatar.walk.readyDelay` | `0.6` | Hold after the stability gate opens |
-| `avatar.walk.initialBlend` | `0.3` | Idle→Walk blend at start |
-| `avatar.walk.finalBlend` | `0.4` | Walk→Idle blend at arrival |
+| `avatar.walk.speed` | `1.45` | Cruise approach speed (≈6s total) |
+| `avatar.walk.strideSpeed` | `1.27` | Walk clip ground speed at timeScale 1; timeScale = current speed ÷ this |
+| `avatar.walk.readyDelay` | `0.45` | Hold after the stability gate opens |
+| `avatar.walk.accel` | `0.35` | Ramp-up: idle→walk blend and speed 0→cruise |
+| `avatar.walk.decel` | `0.55` | Ramp-down: walk→idle blend and speed cruise→0 |
 | `avatar.walk.bodyTurn` | `0.25` | Slight yaw toward the landscape text |
 
-The position profile is constant-speed with deceleration only over the final
-0.5s (`approachProfile` in `avatar-scene.tsx`). The stability gate requires the
-last 30 frames to average <24ms with none >100ms (3s maximum wait).
+`sampleWalk` in `avatar-scene.tsx` drives both ground travel and the walk clip
+timeScale from one speed curve, so feet stay planted through the ramp-up,
+cruise and ramp-down. The idle/walk weights follow the same envelope and reach
+idle exactly as the avatar stops. The stability gate requires the last 30 frames
+to average <24ms with none >100ms (3s maximum wait).
 
 ## Scene 1 text fallback
 
 Text stays in the DOM from the start but is visually hidden. It reveals:
 - on arrival;
-- after 6 seconds regardless;
-- immediately for WebGL fallback or `prefers-reduced-motion`.
+- after 20 seconds if the stage never starts walking (`sceneOne.revealFallbackMs`);
+- after 9.5 seconds of walking if the walk itself stalls (`sceneOne.revealWalkFallbackMs`) — a slow model load never reveals the copy mid-walk;
+- immediately for WebGL fallback, `prefers-reduced-motion` or no-JS;
+- immediately if the 3D scene throws (e.g. the model fails to load): `SceneErrorBoundary` in `hero-stage.tsx` catches the R3F canvas error, unmounts the canvas, and keeps the static hero (copy, floor, scroll cue).
 
 ## Scene 2 handoff
 
@@ -65,8 +69,11 @@ hijacking; anchor scrolling uses native `scroll-behavior`.
 
 ## Performance
 
-- DPR starts at 1.5; drops to 1 only after 3 consecutive 2s windows under 20fps
-  following arrival; recovers above 45fps sustained 1s.
+- The stability gate measures frame health at 1.5 DPR before the walk and picks
+  the walk DPR from it: 1.5 when frames are locked to refresh, 1.25 for light
+  jitter, otherwise 1. The chosen DPR holds for the idle loop; it drops to 1
+  after 3 consecutive 2s windows under 20fps. Choosing the DPR before the walk
+  avoids both stutter during the entrance and a resize hitch afterwards.
 - Hidden-tab frames and deltas over 500ms are ignored.
 - Contact shadow is rendered once; the light pool is a cheap additive plane.
 - The model is fetched once (1.25MB desktop / 0.63MB small-screen or Data Saver).

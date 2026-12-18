@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { hero, sceneOne } from "@/config";
 
 const HeroStage = dynamic(
@@ -13,6 +13,8 @@ export function Hero() {
   const sceneTwoRef = useRef<HTMLElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(false);
+  const [showText, setShowText] = useState(false);
+  const onReveal = useCallback(() => setShowText(true), []);
 
   useEffect(() => {
     let raf = 0;
@@ -51,8 +53,8 @@ export function Hero() {
           ref={stickyRef}
           className="sticky top-0 h-[100svh] origin-center overflow-hidden will-change-transform"
         >
-          <HeroStage covered={covered} />
-          <div className="scene-copy">
+          <HeroStage covered={covered} onReveal={onReveal} />
+          <div className={`scene-copy ${showText ? "is-visible" : ""}`}>
             <h1>{sceneOne.name}</h1>
             <p>
               {sceneOne.titlePre}
@@ -60,6 +62,9 @@ export function Hero() {
               {sceneOne.titlePost}
             </p>
           </div>
+          <noscript>
+            <style>{`.scene-copy{visibility:visible}.scene-copy h1,.scene-copy p{opacity:1;transform:none}`}</style>
+          </noscript>
         </div>
 
         <section

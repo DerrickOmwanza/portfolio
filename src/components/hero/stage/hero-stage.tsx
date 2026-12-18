@@ -1,11 +1,13 @@
 "use client";
 
 import {
+  Component,
   useCallback,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ChevronDown } from "lucide-react";
@@ -103,7 +105,38 @@ const modelFetch = (() => {
 
 type Phase = "boot" | "walking" | "arrived";
 
-export function HeroStage({ covered }: { covered: boolean }) {
+// GLTF/model load failures throw inside the R3F canvas and are re-thrown into
+// this tree. Catch them so the static hero (copy + floor) still renders.
+class SceneErrorBoundary extends Component<
+  { onError: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn(
+      "[hero-stage] 3D scene failed — falling back to static hero",
+      error,
+    );
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+export function HeroStage({
+  covered,
+  onReveal,
+}: {
+  covered: boolean;
+  onReveal: () => void;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const floorRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
@@ -122,11 +155,15 @@ export function HeroStage({ covered }: { covered: boolean }) {
   const [arrived, setArrived] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
+  const [revealFallback, setRevealFallback] = useState(
+    boot.reducedMotion || posterDevice,
+  );
   const [modelUrl, setModelUrl] = useState<string | null>(
     () => modelFetch.state.url,
   );
   const [loadPct, setLoadPct] = useState(() => modelFetch.state.pct);
   const [renderKey, setRenderKey] = useState(0);
+  const [sceneError, setSceneError] = useState(false);
 
   const phase: Phase = arrived
     ? "arrived"
@@ -136,7 +173,14 @@ export function HeroStage({ covered }: { covered: boolean }) {
         ? "walking"
         : "boot";
 
-  const showScrollCue = arrived || posterDevice || (skipEntrance && sceneReady);
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  const showText = arrived || revealFallback || (skipEntrance && sceneReady);
+  const showScrollCue =
+    arrived || posterDevice || sceneError || (skipEntrance && sceneReady);
   const active = useStageActive(containerRef) && !covered;
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
 
@@ -153,6 +197,25 @@ export function HeroStage({ covered }: { covered: boolean }) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (showText) return;
+    const walking = phase === "walking";
+    const timer = setTimeout(
+      () => {
+        // A boot timer must not preempt a walk that has just started; the
+        // phase change re-arms this effect with the longer walk rescue.
+        if (!walking && phaseRef.current === "walking") return;
+        setRevealFallback(true);
+      },
+      walking ? sceneOne.revealWalkFallbackMs : sceneOne.revealFallbackMs,
+    );
+    return () => clearTimeout(timer);
+  }, [phase, showText]);
+
+  useEffect(() => {
+    if (showText) onReveal();
+  }, [showText, onReveal]);
 
   useEffect(() => {
     if (posterDevice) return;
@@ -221,8 +284,13 @@ export function HeroStage({ covered }: { covered: boolean }) {
 
   const onSceneReady = useCallback(() => setSceneReady(true), []);
 
+  const onSceneError = useCallback(() => {
+    setSceneError(true);
+    setRevealFallback(true);
+  }, []);
+
   const replay = () => {
-    if (phase === "walking") return;
+    if (phase === "walking" || boot.reducedMotion || sceneError) return;
     playedThisDocument = false;
     setArrived(false);
     setSceneReady(false);
@@ -251,26 +319,28 @@ export function HeroStage({ covered }: { covered: boolean }) {
       </div>
       <div aria-hidden className="absolute inset-x-0 top-[38%] border-t border-line" />
 
-      {!posterDevice && (
-        <div
-          className={`absolute inset-0 transition-opacity duration-300 ${
-            sceneReady ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          <AvatarScene
-            key={renderKey}
-            pointerRef={pointerRef}
-            floorRef={floorRef}
-            debugRef={debugRef}
-            modelUrl={modelUrl}
-            phase={phase}
-            reducedMotion={boot.reducedMotion}
-            touchDevice={touchDevice}
-            active={active}
-            onReady={onSceneReady}
-            onArrived={onArrived}
-          />
-        </div>
+      {!posterDevice && !sceneError && (
+        <SceneErrorBoundary onError={onSceneError}>
+          <div
+            className={`absolute inset-0 transition-opacity duration-300 ${
+              sceneReady ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            <AvatarScene
+              key={renderKey}
+              pointerRef={pointerRef}
+              floorRef={floorRef}
+              debugRef={debugRef}
+              modelUrl={modelUrl}
+              phase={phase}
+              reducedMotion={boot.reducedMotion}
+              touchDevice={touchDevice}
+              active={active}
+              onReady={onSceneReady}
+              onArrived={onArrived}
+            />
+          </div>
+        </SceneErrorBoundary>
       )}
 
       {showScrollCue && (
@@ -280,7 +350,7 @@ export function HeroStage({ covered }: { covered: boolean }) {
         </div>
       )}
 
-      {!posterDevice && phase === "arrived" && (
+      {!posterDevice && !boot.reducedMotion && phase === "arrived" && (
         <button
           type="button"
           onClick={replay}

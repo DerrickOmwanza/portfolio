@@ -31,6 +31,12 @@ export type DebugInfo = {
   stopXScreen?: number;
 };
 
+type FrameHealth = {
+  avg: number;
+  worst: number;
+  dropped: number;
+};
+
 type SceneProps = {
   pointerRef: React.RefObject<{ x: number; y: number }>;
   floorRef: React.RefObject<HTMLDivElement | null>;
@@ -42,6 +48,11 @@ type SceneProps = {
   active: boolean;
   onReady: () => void;
   onArrived: () => void;
+};
+
+type AvatarProps = Omit<SceneProps, "modelUrl" | "active" | "onReady"> & {
+  modelUrl: string;
+  onReady: (health: FrameHealth) => void;
 };
 
 export const renderCounts = { scene: 0, stage: 0 };
@@ -62,14 +73,61 @@ export function shouldUseSmallModel(): boolean {
   return window.innerWidth < avatar.smallFileMaxWidth;
 }
 
-function approachProfile(p: number, duration: number): number {
-  if (p >= 1) return 1;
-  const tail = Math.min(0.5 / duration, 0.25);
-  const linearEnd = 1 - tail;
-  const velocity = 1 / (1 - tail / 2);
-  if (p <= linearEnd) return velocity * p;
-  const t = p - linearEnd;
-  return velocity * linearEnd + velocity * (t - (t * t) / (2 * tail));
+function smoothstep(t: number): number {
+  const x = THREE.MathUtils.clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+// One continuous speed curve drives both the body's ground travel and the
+// walk clip's playback rate, so feet stay planted through the ramp-up, cruise
+// and ramp-down. The idle/walk blend follows the same envelope.
+function sampleWalk(elapsed: number, duration: number, length: number) {
+  const { readyDelay, accel, decel, speed } = avatar.walk;
+  if (elapsed <= readyDelay || duration <= 0 || length <= 0) {
+    return { progress: 0, speed: 0, walkWeight: 0, done: false };
+  }
+  const t = elapsed - readyDelay;
+  if (t >= duration) {
+    return { progress: 1, speed: 0, walkWeight: 0, done: true };
+  }
+
+  const decelStart = Math.max(accel, duration - decel);
+  const accelEnd = Math.min(accel, decelStart);
+  let distance: number;
+  let currentSpeed: number;
+  let walkWeight: number;
+
+  if (t < accelEnd) {
+    const x = accelEnd > 0 ? t / accelEnd : 1;
+    distance = 0.5 * speed * accelEnd * x * x;
+    currentSpeed = speed * x;
+    walkWeight = smoothstep(x);
+  } else if (t < decelStart) {
+    distance = 0.5 * speed * accelEnd + speed * (t - accelEnd);
+    currentSpeed = speed;
+    walkWeight = 1;
+  } else {
+    const span = Math.max(duration - decelStart, 0.001);
+    const u = THREE.MathUtils.clamp((t - decelStart) / span, 0, 1);
+    distance =
+      0.5 * speed * accelEnd +
+      speed * (decelStart - accelEnd) +
+      speed * span * (u - 0.5 * u * u);
+    currentSpeed = speed * (1 - u);
+    walkWeight = 1 - smoothstep(u);
+  }
+
+  return {
+    progress: THREE.MathUtils.clamp(distance / length, 0, 1),
+    speed: Math.max(currentSpeed, 0),
+    walkWeight,
+    done: false,
+  };
+}
+
+function walkDuration(length: number): number {
+  const { accel, decel, speed } = avatar.walk;
+  return length / speed + (accel + decel) / 2;
 }
 
 function measureScene(scene: THREE.Object3D) {
@@ -129,7 +187,7 @@ function Avatar({
   touchDevice,
   onReady,
   onArrived,
-}: Omit<SceneProps, "modelUrl" | "active"> & { modelUrl: string }) {
+}: AvatarProps) {
   const group = useRef<THREE.Group>(null);
   const walkRef = useRef<THREE.AnimationAction | null>(null);
   const idleRef = useRef<THREE.AnimationAction | null>(null);
@@ -144,11 +202,6 @@ function Avatar({
     yaw: 0,
   });
   const timeline = useRef({ t: 0, duration: 6, done: false });
-  const blend = useRef({
-    mode: "idle" as "idle" | "toWalk" | "walking" | "toIdle",
-    t: 0,
-    walkWeight: 0,
-  });
   const stability = useRef({
     compiledAt: 0,
     open: false,
@@ -198,7 +251,7 @@ function Avatar({
     }
 
     const length = Math.abs(endZ - startZ);
-    const duration = length / avatar.walk.speed;
+    const duration = walkDuration(length);
     const yaw = portrait ? 0 : avatar.walk.bodyTurn;
     path.current = {
       startX: endX,
@@ -209,9 +262,6 @@ function Avatar({
       yaw,
     };
     timeline.current.duration = duration;
-
-    const walk = walkRef.current;
-    if (walk) walk.timeScale = avatar.walk.speed / avatar.walk.strideSpeed;
 
     PROJ.set(endX, avatar.targetHeight, endZ).project(camera);
     const headY = rect.top + (1 - (PROJ.y + 1) / 2) * rect.height;
@@ -286,6 +336,7 @@ function Avatar({
     if (walkRef.current) {
       walkRef.current.play();
       walkRef.current.setEffectiveWeight(0);
+      walkRef.current.setEffectiveTimeScale(0);
     }
     if (idleRef.current) {
       idleRef.current.play();
@@ -334,40 +385,54 @@ function Avatar({
       const stable = st.samples.length >= 30 && avg < 0.024 && worst < 0.1;
       if (stable || waited > 3000) {
         st.open = true;
+        const dropped = st.samples.filter((d) => d > 0.021).length;
         console.info(
-          `[hero-gate] open after ${waited.toFixed(0)}ms (avg ${(avg * 1000).toFixed(1)}ms, worst ${(worst * 1000).toFixed(1)}ms${stable ? "" : " — 3s timeout"})`,
+          `[hero-gate] open after ${waited.toFixed(0)}ms (avg ${(avg * 1000).toFixed(1)}ms, worst ${(worst * 1000).toFixed(1)}ms, dropped ${dropped}/${st.samples.length}${stable ? "" : " — 3s timeout"})`,
         );
-        onReadyRef.current();
+        onReadyRef.current({ avg, worst, dropped });
       }
     }
 
     const p = path.current;
     const t = timeline.current;
+    const walk = walkRef.current;
+    const idle = idleRef.current;
 
     if (phase === "arrived" || t.done) {
       g.position.set(p.endX, 0, p.endZ);
       g.rotation.y = p.yaw;
+      if (walk && idle) {
+        walk.setEffectiveWeight(0);
+        walk.setEffectiveTimeScale(0);
+        idle.setEffectiveWeight(1);
+      }
     } else if (phase === "walking") {
       t.t += Math.min(delta, 0.1);
-      const active = Math.max(0, t.t - avatar.walk.readyDelay);
-      const raw = Math.min(active / t.duration, 1);
-      const progress = approachProfile(raw, t.duration);
+      const sample = sampleWalk(t.t, t.duration, p.length);
 
       g.position.set(
-        p.startX + (p.endX - p.startX) * progress,
+        p.startX + (p.endX - p.startX) * sample.progress,
         0,
-        p.startZ + (p.endZ - p.startZ) * progress,
+        p.startZ + (p.endZ - p.startZ) * sample.progress,
       );
       g.rotation.y = p.yaw;
 
       if (floorRef.current) {
         floorRef.current.style.setProperty(
           "--floor-y",
-          `${(raw * 60).toFixed(1)}px`,
+          `${(sample.progress * 60).toFixed(1)}px`,
         );
       }
 
-      if (active > 0 && !walkPerf.current.started) {
+      if (walk && idle) {
+        walk.setEffectiveTimeScale(
+          sample.speed / Math.max(avatar.walk.strideSpeed, 0.001),
+        );
+        walk.setEffectiveWeight(sample.walkWeight);
+        idle.setEffectiveWeight(1 - sample.walkWeight);
+      }
+
+      if (t.t > avatar.walk.readyDelay && !walkPerf.current.started) {
         walkPerf.current.started = true;
       }
       if (walkPerf.current.started) {
@@ -376,7 +441,7 @@ function Avatar({
         if (delta > walkPerf.current.worst) walkPerf.current.worst = delta;
       }
 
-      if (raw >= 1) {
+      if (sample.done) {
         t.done = true;
         const wp = walkPerf.current;
         if (wp.started) {
@@ -384,36 +449,21 @@ function Avatar({
             `[hero-gate] walk summary: ${wp.t.toFixed(1)}s at ${(wp.frames / Math.max(wp.t, 0.001)).toFixed(0)} fps (worst ${(wp.worst * 1000).toFixed(1)}ms)`,
           );
         }
-        if (blend.current.mode !== "idle") {
-          blend.current.mode = "toIdle";
-          blend.current.t = 0;
+        if (walk && idle) {
+          walk.setEffectiveWeight(0);
+          walk.setEffectiveTimeScale(0);
+          idle.setEffectiveWeight(1);
         }
         onArrived();
       }
     } else {
       g.position.set(p.startX, 0, p.startZ);
       g.rotation.y = p.yaw;
-    }
-
-    const b = blend.current;
-    if (phase === "walking" && !t.done && b.mode === "idle" && t.t > avatar.walk.readyDelay) {
-      b.mode = "toWalk";
-      b.t = 0;
-    }
-    if (b.mode === "toWalk") {
-      b.t += Math.min(delta, 0.1);
-      b.walkWeight = Math.min(b.t / avatar.walk.initialBlend, 1);
-      if (b.walkWeight >= 1) b.mode = "walking";
-    } else if (b.mode === "toIdle") {
-      b.t += Math.min(delta, 0.1);
-      b.walkWeight = Math.max(1 - b.t / avatar.walk.finalBlend, 0);
-      if (b.walkWeight <= 0) b.mode = "idle";
-    }
-    const walk = walkRef.current;
-    const idle = idleRef.current;
-    if (walk && idle) {
-      walk.setEffectiveWeight(b.walkWeight);
-      idle.setEffectiveWeight(1 - b.walkWeight);
+      if (walk && idle) {
+        walk.setEffectiveWeight(0);
+        walk.setEffectiveTimeScale(0);
+        idle.setEffectiveWeight(1);
+      }
     }
 
     const headBone = headBoneRef.current;
@@ -471,12 +521,10 @@ function Avatar({
 }
 
 function PerfGovernor({
-  phase,
   debugRef,
   dprRef,
   setDpr,
 }: {
-  phase: SceneProps["phase"];
   debugRef: React.RefObject<DebugInfo>;
   dprRef: React.RefObject<number>;
   setDpr: (v: number) => void;
@@ -486,21 +534,17 @@ function PerfGovernor({
     total: 0,
     worst: 0,
     logged: 0,
-    sawWalking: false,
-    walkAt: 0,
+    startedAt: 0,
     lowWindows: 0,
     recentLows: [] as number[],
-    highSince: 0,
   });
 
   useFrame((_, delta) => {
     const st = s.current;
     if (document.hidden || delta > 0.5) return;
-    if (phase === "walking" && !st.sawWalking) {
-      st.sawWalking = true;
-      st.walkAt = performance.now();
-    }
-    const warmed = st.sawWalking && performance.now() - st.walkAt > 1500;
+    const now = performance.now();
+    if (st.startedAt === 0) st.startedAt = now;
+    const warmed = now - st.startedAt > 1500;
     st.frames += 1;
     st.total += delta;
     if (delta > st.worst) st.worst = delta;
@@ -512,11 +556,10 @@ function PerfGovernor({
       `[hero-perf] fps ${fps.toFixed(0)} | avg frame ${(1000 / fps).toFixed(1)}ms | worst ${(st.worst * 1000).toFixed(1)}ms${warmed ? "" : " (warmup)"}`,
     );
 
-    const now = performance.now();
     if (warmed && fps < avatar.perf.lowFps) {
       st.lowWindows += 1;
       st.recentLows.push(fps);
-      if (st.lowWindows >= 3 && phase === "arrived" && dprRef.current > avatar.perf.dprMin) {
+      if (st.lowWindows >= 3 && dprRef.current > avatar.perf.dprMin) {
         dprRef.current = avatar.perf.dprMin;
         setDpr(avatar.perf.dprMin);
         debugRef.current.dpr = avatar.perf.dprMin;
@@ -531,24 +574,19 @@ function PerfGovernor({
       st.recentLows = [];
     }
 
-    if (warmed && fps > avatar.perf.recoverFps) {
-      if (st.highSince === 0) st.highSince = now;
-      if (dprRef.current < avatar.perf.dprMax && now - st.highSince >= avatar.perf.recoverMs) {
-        dprRef.current = avatar.perf.dprMax;
-        setDpr(avatar.perf.dprMax);
-        debugRef.current.dpr = avatar.perf.dprMax;
-        console.info(`[hero-dpr] ${now.toFixed(0)}ms → ${avatar.perf.dprMax} (recovered)`);
-      }
-    } else if (fps <= avatar.perf.recoverFps) {
-      st.highSince = 0;
-    }
-
     st.frames = 0;
     st.logged = st.total;
     st.worst = 0;
   });
 
   return null;
+}
+
+function pickWalkDpr(health: FrameHealth): number {
+  const { perf } = avatar;
+  if (health.avg <= 0.0169 && health.dropped === 0) return perf.dprMax;
+  if (health.avg <= 0.0176 && health.dropped <= 2) return perf.dprMid;
+  return perf.dprMin;
 }
 
 export function AvatarScene({
@@ -570,11 +608,27 @@ export function AvatarScene({
     renderCounts.scene += 1;
   });
 
+  const handleReady = useCallback(
+    (health: FrameHealth) => {
+      const next = pickWalkDpr(health);
+      if (next !== dprRef.current) {
+        dprRef.current = next;
+        setDpr(next);
+        debugRef.current.dpr = next;
+        console.info(
+          `[hero-dpr] gate health avg ${(health.avg * 1000).toFixed(1)}ms / dropped ${health.dropped} → walk dpr ${next}`,
+        );
+      }
+      onReady();
+    },
+    [debugRef, onReady],
+  );
+
   return (
     <Canvas
       dpr={dpr}
       frameloop={active ? "always" : "never"}
-      gl={{ antialias: true, alpha: true }}
+      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = avatar.lights.exposure;
@@ -589,7 +643,7 @@ export function AvatarScene({
       }}
       style={{ background: "transparent" }}
     >
-      <PerfGovernor phase={phase} debugRef={debugRef} dprRef={dprRef} setDpr={setDpr} />
+      <PerfGovernor debugRef={debugRef} dprRef={dprRef} setDpr={setDpr} />
       <Rig />
       <ambientLight intensity={0.4} />
       <directionalLight position={[2.5, 4, 2.5]} intensity={avatar.lights.keyIntensity} />
@@ -642,7 +696,7 @@ export function AvatarScene({
             phase={phase}
             reducedMotion={reducedMotion}
             touchDevice={touchDevice}
-            onReady={onReady}
+            onReady={handleReady}
             onArrived={onArrived}
           />
         )}
