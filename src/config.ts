@@ -14,12 +14,6 @@ export const sceneOne = {
   titleAccent: "Sec",
   titlePost: "Ops Engineer",
   scrollCue: "Scroll",
-  // Boot rescue: if the 3D stage never reaches "walking", show the copy.
-  // Kept long so a slow model parse never preempts a late-starting walk.
-  revealFallbackMs: 20000,
-  // Walk rescue: never reveal mid-walk on a slow load; only bail out if the
-  // walk itself stalls well past its ~6.4s duration.
-  revealWalkFallbackMs: 9500,
 };
 
 export const hero = {
@@ -54,11 +48,11 @@ export const avatar = {
   },
   walk: {
     approachDepth: 8,
-    readyDelay: 0.45,
-    speed: 1.45,
+    readyDelay: 0.6,
+    speed: 1.35,
     strideSpeed: 1.27,
-    accel: 0.35,
-    decel: 0.55,
+    initialBlend: 0.3,
+    finalBlend: 0.4,
     bodyFractionLandscape: 0.65,
     bodyFractionPortrait: 0.53,
     stopXLandscape: 0.3,
@@ -87,10 +81,11 @@ export const avatar = {
   },
   perf: {
     dprMax: 1.5,
-    dprMid: 1.25,
     dprMin: 1,
     lowFps: 20,
     lowMs: 2000,
+    recoverFps: 45,
+    recoverMs: 1000,
   },
 };
 

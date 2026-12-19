@@ -105,8 +105,7 @@ const modelFetch = (() => {
 
 type Phase = "boot" | "walking" | "arrived";
 
-// GLTF/model load failures throw inside the R3F canvas and are re-thrown into
-// this tree. Catch them so the static hero (copy + floor) still renders.
+// Keep a model/WebGL failure from taking down the otherwise static hero.
 class SceneErrorBoundary extends Component<
   { onError: () => void; children: ReactNode },
   { failed: boolean }
@@ -173,14 +172,9 @@ export function HeroStage({
         ? "walking"
         : "boot";
 
-  const phaseRef = useRef(phase);
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
-
   const showText = arrived || revealFallback || (skipEntrance && sceneReady);
   const showScrollCue =
-    arrived || posterDevice || sceneError || (skipEntrance && sceneReady);
+    arrived || sceneError || (skipEntrance && sceneReady);
   const active = useStageActive(containerRef) && !covered;
   const touchDevice = window.matchMedia("(pointer: coarse)").matches;
 
@@ -199,19 +193,9 @@ export function HeroStage({
   }, []);
 
   useEffect(() => {
-    if (showText) return;
-    const walking = phase === "walking";
-    const timer = setTimeout(
-      () => {
-        // A boot timer must not preempt a walk that has just started; the
-        // phase change re-arms this effect with the longer walk rescue.
-        if (!walking && phaseRef.current === "walking") return;
-        setRevealFallback(true);
-      },
-      walking ? sceneOne.revealWalkFallbackMs : sceneOne.revealFallbackMs,
-    );
+    const timer = setTimeout(() => setRevealFallback(true), 6000);
     return () => clearTimeout(timer);
-  }, [phase, showText]);
+  }, []);
 
   useEffect(() => {
     if (showText) onReveal();
@@ -290,7 +274,7 @@ export function HeroStage({
   }, []);
 
   const replay = () => {
-    if (phase === "walking" || boot.reducedMotion || sceneError) return;
+    if (phase === "walking" || sceneError) return;
     playedThisDocument = false;
     setArrived(false);
     setSceneReady(false);
@@ -350,15 +334,14 @@ export function HeroStage({
         </div>
       )}
 
-      {!posterDevice && !boot.reducedMotion && phase === "arrived" && (
-        <button
-          type="button"
-          onClick={replay}
-          className="font-mono absolute right-4 top-24 z-20 text-[10px] uppercase tracking-[0.15em] text-muted transition-colors hover:text-accent"
-        >
-          ↻ Replay
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={replay}
+        disabled={phase === "walking" || sceneError}
+        className="font-mono absolute right-4 top-24 z-20 text-[10px] uppercase tracking-[0.15em] text-muted transition-colors hover:text-accent disabled:opacity-40"
+      >
+        ↻ Replay
+      </button>
 
       {DEBUG_PARAM && (
         <div
