@@ -6,7 +6,7 @@
 
   --accent: #e8442e;
   --accent-strong: #ff5a42;
-  --accent-soft: rgba(232, 68, 46, 0.12);
+  --accent-soft: rgba(232, 68, 46, 0.10);
   --accent-glow: rgba(232, 68, 46, 0.35);
 
   --text-secondary: #a3a3a8;
@@ -229,6 +229,11 @@ body {
       font-size: clamp(26px, 2.6vw, 40px);
     }
   }
+  @media (min-aspect-ratio: 16/9) {
+    .scene-copy {
+      right: 4vw;
+    }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .scene-copy {
@@ -238,6 +243,10 @@ body {
     .scene-copy p {
       opacity: 1;
       transform: none;
+    }
+    @media (forced-color-adjust: none) and (prefers-color-scheme: dark) {
+      .scene-copy h1 { color: #e8e8e8; }
+      .scene-copy p { color: #d0d0d0; }
     }
     .scene-copy.is-visible h1,
     .scene-copy.is-visible p {
@@ -254,7 +263,7 @@ body {
     background: var(--background);
     color: var(--foreground);
     z-index: 9999;
-    transition: top 0.2s ease-out;
+    transition: top 0.15s ease-out;
     text-align: center;
   }
   .skip-link:focus {
@@ -263,6 +272,10 @@ body {
 
   a:focus-visible,
   button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .scene-copy .btn-primary:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -296,7 +309,7 @@ body {
     border-radius: 9999px;
     filter: blur(100px);
     will-change: transform;
-    animation: drift 22s ease-in-out infinite;
+    animation: drift 18s ease-in-out infinite;
   }
   .orb-a {
     width: 560px;
