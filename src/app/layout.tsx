@@ -126,6 +126,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c"),
           }}
         />
+        <link rel="preconnect" href="https://github.com" />
         <Background />
         <SiteNav />
         <main id="main" className="flex flex-1 flex-col">{children}</main>
