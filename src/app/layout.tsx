@@ -111,6 +111,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
+        {/* Skip link for screen‑reader users */}
+        <a
+          href="#main"
+          className="skip-link"
+          aria-label="Skip to main content"
+        >
+          Skip to main content
+        </a>
+
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -119,7 +128,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
         <Background />
         <SiteNav />
-        <main className="flex flex-1 flex-col">{children}</main>
+        <main id="main" className="flex flex-1 flex-col">{children}</main>
         <SiteFooter />
       </body>
     </html>
