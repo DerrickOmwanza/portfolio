@@ -127,6 +127,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
         <link rel="preconnect" href="https://github.com" />
+        <link rel="preload" href="/models/derrick.glb" as="model" />
         <Background />
         <SiteNav />
         <main id="main" className="flex flex-1 flex-col">{children}</main>
