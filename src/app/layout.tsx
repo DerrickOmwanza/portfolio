@@ -102,6 +102,7 @@ const personJsonLd = {
     "M-Pesa Daraja",
     "Application security",
   ],
+  image: SITE_URL + "/opengraph-image?ce6f4c9bb4fa878c",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -124,6 +125,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(
+              {
+                "@context": "https://schema.org",
+                "@type": "WebSite",
+                name: site.fullName,
+                url: SITE_URL,
+                description: site.role,
+                publisher: personJsonLd,
+                image: SITE_URL + "/opengraph-image?ce6f4c9bb4fa878c",
+              }
+            ).replace(/</g, "\\u003c"),
           }}
         />
         <link rel="preconnect" href="https://github.com" />
